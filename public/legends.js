@@ -1,4 +1,5 @@
 import * as T from "three";
+import { lace, loft, sculptFace } from "./sculpt.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Fictional, independently sculpted figures keyed by the existing roster names.
@@ -304,7 +305,67 @@ function roundedPatch() {
   return geometry;
 }
 const shapes = {
-  ball: new T.SphereGeometry(1, 14, 10),
+  ball: new T.SphereGeometry(1, 18, 12),
+  thinRing: new T.TorusGeometry(1, 0.085, 8, 24),
+  upperArm: loft(
+    [
+      [-8.75, 2.1, 2.2],
+      [-7, 2.48, 2.35],
+      [-3.4, 2.95, 2.65],
+      [-0.7, 3.3, 2.81],
+      [1.6, 2.5, 2.35],
+      [2.5, 0.1, 0.2],
+    ],
+    22,
+    15,
+  ),
+  forearm: loft(
+    [
+      [-5.7, 1.56, 1.62],
+      [-4.5, 1.72, 1.83],
+      [-1.95, 2.18, 2.22],
+      [0.48, 2.35, 2.37],
+      [1.6, 1.89, 1.73],
+    ],
+    20,
+    13,
+  ),
+  thigh: loft(
+    [
+      [-10, 2.1, 2.16],
+      [-8.4, 2.35, 2.45],
+      [-4, 3.03, 3.04],
+      [0, 3.55, 3.57],
+      [2.8, 2.64, 2.78],
+    ],
+    22,
+    14,
+  ),
+  trouser: loft(
+    [
+      [-9.5, 1.9, 1.82],
+      [-8.1, 2.04, 2.07],
+      [-5.6, 2.35, 2.52],
+      [-2.2, 2.73, 2.67],
+      [0.4, 2.47, 2.55],
+      [2.3, 2.01, 2.06],
+    ],
+    22,
+    17,
+  ),
+  boot: loft(
+    [
+      [-10, 0.09, 0.1, 1.4],
+      [-9.45, 2.19, 3.81, 1.43],
+      [-8.7, 2.35, 4.11, 1.46],
+      [-7.75, 2.29, 3.85, 1.5],
+      [-6.74, 2.04, 2.75, 0.71],
+      [-5.53, 1.83, 1.94, 0.04],
+      [-4.38, 1.68, 1.68, -0.08],
+    ],
+    24,
+    17,
+  ),
   patch: roundedPatch(),
   sweep: new T.TorusGeometry(1, 0.065, 6, 24, Math.PI * 1.36),
   box: new T.BoxGeometry(1, 1, 1),
@@ -329,7 +390,10 @@ function material(color, glow = false) {
   return mats.get(key);
 }
 function part(parent, shape, color, x, y, z, w, h, d, glow = false) {
-  const mesh = new T.Mesh(shapes[shape], material(color, glow));
+  const mesh = new T.Mesh(
+    typeof shape === "string" ? shapes[shape] : shape,
+    material(color, glow),
+  );
   mesh.position.set(x, y, z);
   mesh.scale.set(w, h, d);
   mesh.castShadow = true;
@@ -349,10 +413,11 @@ function prop(hand, style) {
   const add = (...args) => part(hand, ...args);
   switch (style.prop) {
     case "bottle":
-      add("ball", 0x774250, 0, -2, 4, 3.8, 5.4, 3.2);
+      add("tube", 0x602d36, 0, -1.7, 4.2, 2.3, 7.6, 2.3);
+      add("ball", 0x65303b, 0, 1.9, 4.2, 2.3, 2.2, 2.3);
       add("tube", 0x8c514e, 0, 4, 4, 1.7, 5, 1.7);
       add("tube", c, 0, 7, 4, 2, 2, 2);
-      add("box", c, 0, -2, 7, 5, 4, 1);
+      add("patch", 0xcbb891, 0, -0.95, 6.43, 3.4, 3.2, 0.5);
       break;
     case "speaker":
       add("patch", 0x262b36, 0, -1, 5, 9, 13, 9);
@@ -431,155 +496,219 @@ function prop(hand, style) {
       break;
     case "wheel":
       add("ring", 0x232836, 0, 1, 6, 6, 6, 6);
-      add("box", c, 0, 1, 6, 10, 1.5, 1.5);
+      add("patch", 0x48494a, 0, 1, 6, 9, 1.5, 1.6);
       add("box", c, 0, -1, 6, 1.5, 5, 1.5);
       break;
   }
 }
+const longSleeves = new Set([
+  "apron",
+  "flight",
+  "suit",
+  "alchemy",
+  "robe",
+  "tweed",
+  "shirt",
+  "uniform",
+  "engineer",
+  "driver",
+]);
+function makeJacket(style) {
+  const loose = ["robe", "alchemy", "flight"].includes(style.wardrobe);
+  const base = new T.Color(style.coat);
+  const shadow = base.clone().multiplyScalar(0.68);
+  const highlight = base.clone().lerp(new T.Color(0xcab596), 0.13);
+  const suit = style.wardrobe === "suit" || style.wardrobe === "tweed";
+  const shirt = new T.Color(style.wardrobe === "suit" ? 0xe7e1d3 : 0xb5b39a);
+  const tie = new T.Color(0x282b2f);
+  const lapel = base.clone().lerp(new T.Color(0x9b8a73), 0.18);
+  const profile = [
+    [-11, 7.2, 4.35],
+    [-9.2, 7.8, 4.97],
+    [-6, 7.42, 5.13],
+    [-2, 7.05, 5.61],
+    [3.8, 8.05, 6.1],
+    [8.8, 9.42, 5.62],
+    [11.4, 8.27, 5.2],
+    [13.2, 5.74, 4.13],
+    [14.5, 2.4, 2.3],
+  ];
+  return loft(
+    profile,
+    32,
+    28,
+    (x, y, z, theta) => {
+      const a = loose ? 1.13 : 0.77;
+      const tension = Math.exp(-((y + 5) ** 2) / 19);
+      const diagonal = Math.sin(theta * 9 + y * 0.73) * tension;
+      const drape = (Math.cos(theta * 7) * Math.max(0, -y)) / 11;
+      const amount = 1 + a * (0.058 * diagonal + 0.05 * drape);
+      return [x * amount, z * amount];
+    },
+    (x, y, z, theta) => {
+      const ripple =
+        0.31 +
+        0.23 * Math.sin(theta * 9 + y * 0.73) +
+        0.11 * Math.sin(theta * 21 - y);
+      const color = base
+        .clone()
+        .lerp(shadow, ripple)
+        .lerp(highlight, Math.max(0, y) / 46);
+      if (!suit || Math.cos(theta) < 0.65 || y < -4.8 || y > 13.5) return color;
+      const edge = 0.83 + (y + 4.8) * 0.16;
+      const d = Math.abs(x);
+      const shirtWeight =
+        1 - T.MathUtils.smoothstep(d, edge - 0.28, edge + 0.28);
+      color.lerp(
+        lapel,
+        (1 - T.MathUtils.smoothstep(d, edge + 0.38, edge + 1.25)) * 0.9,
+      );
+      color.lerp(shirt, shirtWeight);
+      if (y < 12 && y > -3) {
+        const width = 0.31 + Math.max(0, 6 - y) * 0.04;
+        color.lerp(tie, 1 - T.MathUtils.smoothstep(d, width, width + 0.28));
+      }
+      return color;
+    },
+  );
+}
 function makeFigure(style) {
   const rig = new T.Group(),
     body = joint(rig, 0, 0, 0);
-  body.scale.set(style.width, style.height, 1);
-  const torso = joint(body, 0, 25, 0, "torso"),
-    head = joint(torso, 0, 15, 0.55, "head");
+  const seated = style.wardrobe === "tweed";
+  body.scale.set(style.width * 0.86, style.height, 0.9);
+  const torso = joint(body, 0, 25, 0, "torso");
+  const head = joint(torso, 0, 22.4, 0.65, "head");
   head.scale.x = style.face;
-  const dark = 0x263039,
-    light = 0xf5ebd7;
-  part(torso, "capsule", style.coat, 0, 0, 0, 20, 13, 14);
-  part(torso, "ball", style.coat, 0, -7, 0, 9.4, 5, 6.6);
-  part(torso, "box", dark, 0, -6, 5.8, 16, 2.3, 3);
-  part(torso, "box", style.trim, 0, -6, 7.6, 4.5, 3.3, 1);
+  const fabric = new T.Color(style.coat);
+  const seam = fabric.clone().lerp(new T.Color(0xc0ad8e), 0.21).getHex();
+  const trousers =
+    style.wardrobe === "suit"
+      ? 0x2b2e31
+      : style.wardrobe === "uniform"
+        ? 0x4c5844
+        : style.wardrobe === "robe"
+          ? 0x625746
+          : 0x303436;
+  const leather = style.wardrobe === "robe" ? 0x423b32 : 0x303234;
+  part(torso, makeJacket(style), 0xffffff, 0, 0, 0, 1, 1, 1);
+  part(torso, "tube", style.skin, 0, 17, 0.12, 2.55, 5.8, 2.35);
+  part(torso, "tube", style.coat, 0, 13.7, 0.1, 3.02, 2.07, 2.85);
+  part(torso, "patch", 0x3c3933, 0, -6, 5.7, 14, 1.44, 0.71);
+  part(torso, "patch", style.trim, 0, -6, 6.1, 2.3, 1.81, 0.59);
   outfit(torso, style);
-  for (const s of [-1, 1]) {
-    part(head, "ball", style.skin, s * 8.6, 3, -0.4, 2.2, 3, 2.2);
-  }
-  part(head, "ball", style.skin, 0, 3.5, 0, 9, 10.2, 8);
-  part(head, "ball", style.skin, 0, -2.5, 2.4, 6.8, 4.4, 5.9);
-  const cheeks = new T.Color(style.skin)
-    .lerp(new T.Color(0xd46f61), 0.3)
-    .getHex();
-  part(head, "ball", style.skin, 0, 0.2, 6.9, 1.7, 2.6, 2.2);
-  part(head, "ball", 0x592f2b, 0.55, -2.8, 7.4, 3.8, 0.85, 1.05).rotation.z =
-    0.15;
-  if (!style.beard)
-    part(head, "ball", 0xffe6d2, 0.6, -2.58, 8, 2.7, 0.28, 0.37).rotation.z =
-      0.15;
-  if (style.beard)
+  for (const sign of [-1, 1]) {
     part(
-      head,
-      "ball",
-      style.hair,
+      torso,
+      lace(
+        [
+          [sign * 7.9, 10, 2.65],
+          [sign * 8.15, 5, 4.4],
+          [sign * 7.45, -1, 4.6],
+          [sign * 7.12, -6.8, 4.62],
+        ],
+        0.11,
+      ),
+      seam,
       0,
-      -3.7,
-      5,
-      6,
-      style.beard === 2 ? 3.5 : 2,
-      2.8,
+      0,
+      0,
+      1,
+      1,
+      1,
     );
-  for (const s of [-1, 1]) {
-    part(head, "ball", cheeks, s * 5.25, 0.25, 6.35, 2.05, 1.85, 1.22);
-    part(head, "ball", light, s * 3.3, 4, 6.9, 2.25, 1.65, 1.34);
-    part(head, "ball", style.eyes || dark, s * 3.3, 4, 7.93, 1.27, 1.36, 0.63);
-    part(head, "ball", 0xffffff, s * 3.3 + 0.38, 4.47, 8.48, 0.35, 0.36, 0.15);
-    part(head, "box", style.hair, s * 3.3, 6.4, 7, 3.7, 0.85, 0.85).rotation.z =
-      s * 0.17;
-    if (style.glasses === "round")
-      part(head, "ring", dark, s * 3.5, 4, 8.2, 2.65, 2.45, 1.6);
-    if (style.glasses === "shade")
-      part(head, "ball", dark, s * 3.4, 4.1, 8.2, 3.15, 2.05, 1);
+    part(
+      torso,
+      lace(
+        [
+          [sign * 5.2, 10.8, -4.18],
+          [sign * 5.8, 5, -4.42],
+          [sign * 5.4, -3.15, -4.47],
+        ],
+        0.09,
+      ),
+      seam,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+    );
   }
-  if (style.glasses) part(head, "box", dark, 0, 4.6, 8.1, 3.2, 0.7, 0.7);
-  if (style.cut !== "bald") {
-    part(head, "ball", style.hair, 0, 9.5, -1, 9.3, 5.7, 8.15);
-    if (style.cut === "curl" || style.cut === "spiked") {
-      for (let i = 0; i < 10; i++) {
-        const a = (i * Math.PI) / 5;
-        part(
-          head,
-          style.cut === "curl" ? "ball" : "gem",
-          style.hair,
-          Math.cos(a) * 7,
-          11.8 + Math.sin(i * 3) * 1.3,
-          Math.sin(a) * 6,
-          3.5,
-          3.2 + (i % 3) * 0.65,
-          3.5,
-        );
-      }
-    }
-    if (style.cut === "tied")
-      part(head, "capsule", style.hair, 0, 1, -9, 6, 9, 5).rotation.x = 0.4;
-    if (style.cut === "swept")
-      part(head, "ball", style.hair, 2, 10, 5, 7, 3.4, 4.5).rotation.z = 0.32;
-    if (style.cut === "beret" || style.cut === "beanie") {
-      const wool = style.cut === "beret" ? style.coat : style.hair;
-      part(
-        head,
-        "ball",
-        wool,
-        style.cut === "beret" ? 2 : 0,
-        10,
-        0,
-        10,
-        5.5,
-        8.8,
-      );
-      part(head, "tube", wool, 0, 8.3, 0, 9.4, 2.4, 8.6);
-      if (style.cut === "beret")
-        part(head, "gem", style.trim, 4, 9, 8, 1.1, 1.5, 0.7);
-    }
-  }
+  sculptFace(head, style, part);
   headgear(head, style);
   for (const sign of [-1, 1]) {
-    const shoulder = joint(torso, sign * 10, 3, 0, "shoulder" + sign),
-      elbow = joint(shoulder, 0, -6.8, 0, "elbow" + sign);
-    part(shoulder, "ball", style.coat, 0, -2.4, 0, 3.7, 5.1, 3.7);
-    const sleeves = [
-      "apron",
-      "flight",
-      "suit",
-      "alchemy",
-      "robe",
-      "tweed",
-      "shirt",
-      "uniform",
-      "engineer",
-      "driver",
-    ];
-    const long = sleeves.includes(style.wardrobe);
+    const shoulder = joint(torso, sign * 8.65, 11, 0.05, "shoulder" + sign);
+    const elbow = joint(shoulder, 0, -8.25, 0.02, "elbow" + sign);
+    part(shoulder, "upperArm", style.coat, 0, 0, 0, 1, 1, 1);
     part(
       elbow,
-      "capsule",
-      long ? style.coat : style.skin,
+      "forearm",
+      longSleeves.has(style.wardrobe) ? style.coat : style.skin,
       0,
-      -2,
       0,
-      4.7,
-      4.3,
-      4.7,
+      0,
+      1,
+      1,
+      1,
     );
     part(
       elbow,
       "tube",
-      long ? style.trim : style.coat,
+      longSleeves.has(style.wardrobe) ? seam : style.coat,
       0,
-      -4.25,
+      -5,
       0,
-      2.45,
-      1.6,
-      2.45,
+      1.77,
+      1.35,
+      1.82,
     );
-    const hand = joint(elbow, 0, -5, 0, "wrist" + sign);
-    part(hand, "ball", style.skin, 0, 0, 0, 2.8, 3, 2.7);
-    if (sign === 1 || style.prop === "bands") prop(hand, style);
-    const hip = joint(body, sign * 4.8, 17, 0, "hip" + sign),
-      knee = joint(hip, 0, -7.2, 0, "knee" + sign);
-    part(hip, "capsule", dark, 0, -3.4, 0, 6.3, 5, 6.3);
-    part(knee, "capsule", style.coat, 0, -3, 0, 5.5, 4.7, 5.5);
-    part(knee, "ball", dark, 0, -7.5, 1.8, 4, 2.3, 6);
-    part(knee, "box", style.trim, 0, -9, 2, 6.5, 1.6, 9.3);
-    part(knee, "patch", style.trim, 0, -6, 5.65, 4.7, 1.2, 0.7);
+    const hand = joint(elbow, 0, -6.55, 0, "wrist" + sign);
+    part(hand, "ball", style.skin, 0, -0.3, 0, 1.63, 2.08, 1.2).rotation.z =
+      sign * 0.1;
+    part(
+      hand,
+      "ball",
+      style.skin,
+      sign * -0.99,
+      -0.12,
+      0.64,
+      0.65,
+      1.31,
+      0.61,
+    ).rotation.z = sign * -0.34;
+    for (let i = 0; i < 3; i++) {
+      part(
+        hand,
+        "ball",
+        style.skin,
+        sign * (i - 1) * 0.52,
+        -1.35,
+        0.49,
+        0.43,
+        0.83,
+        0.63,
+      );
+    }
+    if (sign === 1 || style.prop === "bands") {
+      const grip = joint(hand, 0, -0.45, 0);
+      grip.scale.setScalar(style.prop === "staff" ? 0.91 : 0.86);
+      prop(grip, style);
+    }
+    const hip = joint(body, sign * 4.02, seated ? 18.5 : 20, 0, "hip" + sign);
+    const knee = joint(hip, 0, -10, 0, "knee" + sign);
+    part(hip, "thigh", trousers, 0, 0, 0, 1, 1, 1);
+    part(knee, "trouser", trousers, 0, 0, 0, 1, 1, 1);
+    part(knee, "boot", leather, 0, 0, 0, 1, 1, 1);
+    const welt = new T.Color(leather)
+      .lerp(new T.Color(0xae9380), 0.28)
+      .getHex();
+    part(knee, "patch", welt, 0, -7.95, 4.56, 2.65, 0.46, 0.54);
+    for (const y of [-7, -6.5])
+      part(knee, "patch", welt, 0, y, 2.2, 2.2, 0.27, 1.1);
   }
+  if (seated) buildChair(body);
   mergeJointMeshes(rig);
   const flare = joint(rig, 0, 10, 1, "flare");
   for (let i = 0; i < 3; i++) {
@@ -597,7 +726,17 @@ function outfit(torso, style) {
   const { coat, trim, wardrobe } = style;
   const shade = new T.Color(coat).multiplyScalar(0.56).getHex();
   const panel = (color, x, y, z, w, h, d = 1, angle = 0) => {
-    part(torso, "patch", color, x, y, z, w, h, d).rotation.z = angle;
+    part(
+      torso,
+      "patch",
+      color,
+      x,
+      y,
+      z > 0 ? z - 0.65 : z,
+      w,
+      h,
+      d,
+    ).rotation.z = angle;
   };
   const button = (color, x, y, z, r = 1) =>
     part(torso, "ball", color, x, y, z, r, r, 0.75);
@@ -620,15 +759,27 @@ function outfit(torso, style) {
       break;
     case "suit":
     case "tweed":
-      panel(wardrobe === "suit" ? 0xe4e9e9 : 0xb6b29a, 0, 2, 7, 8.8, 13);
-      panel(0x363744, 0, 2.3, 7.9, 1.8, 10, 1, 0.08);
-      for (const x of [-4.1, 4.1])
-        panel(shade, x, 3, 7.8, 4.1, 11, 1, x * 0.11);
-      panel(trim, -6.2, 1.8, 7.6, 3, 1.35, 1, -0.12);
-      for (const y of [-1, -4, -7]) button(trim, 0.1, y, 8.2, 0.65);
+      panel(trim, -4.75, 4.2, 6.42, 2.1, 0.55, 0.42, -0.15);
+      for (const y of [-4.25, -6.8, -9.3])
+        button(0x77705e, 0.24, y, 5.63, 0.37);
       break;
     case "alchemy":
-      panel(0x352a42, 0, -4, -6.1, 19, 21, 3);
+      const cape = loft(
+        [
+          [-12, 8.5, 4.1, -3.15],
+          [-7, 8.75, 4.15, -3.14],
+          [1, 8.8, 3.98, -3.02],
+          [8, 7.3, 4, -2.62],
+          [11, 4.35, 3.3, -1.47],
+        ],
+        30,
+        19,
+        (x, y, z, angle) => [
+          x * (1 + 0.075 * Math.cos(angle * 8)),
+          z + 0.37 * Math.sin(angle * 8 + y * 0.1),
+        ],
+      );
+      part(torso, cape, 0x382e48, 0, 0, 0, 1, 1, 1);
       for (const x of [-5, 5]) panel(0x765390, x, 1.8, 7, 5.6, 14, 2, x * 0.08);
       for (const x of [-5, 0, 5]) {
         part(torso, "tube", 0x6bb98f, x, -6, 8.7, 0.93, 4.4, 0.93, true);
@@ -641,8 +792,26 @@ function outfit(torso, style) {
       panel(shade, 0, -1, -6.8, 12, 11, 4);
       break;
     case "robe":
-      panel(0x85745b, 0, -9, 4.9, 20, 19, 3);
-      panel(0x9c896a, 0, -8, -4.9, 20, 18, 3);
+      const cloth = loft(
+        [
+          [-16, 8.6, 5.85],
+          [-13, 8.4, 5.4],
+          [-8, 7.8, 5.25],
+          [-3, 7.5, 4.98],
+        ],
+        31,
+        16,
+        (x, y, z, angle) => {
+          const pleat = 1 + Math.cos(angle * 11 + y * 0.13) * 0.067;
+          return [x * pleat, z * pleat];
+        },
+        (x, y, z, angle) =>
+          new T.Color(0x9c8868).lerp(
+            new T.Color(0x554b3b),
+            0.32 + 0.22 * Math.sin(angle * 11 + y * 0.13),
+          ),
+      );
+      part(torso, cloth, 0xffffff, 0, 0, 0, 1, 1, 1);
       panel(trim, 0, -4, 7.4, 18, 2.4);
       for (const x of [-3.1, 3.1])
         panel(0xe0c7a2, x, 3.4, 7, 3.4, 14, 1, x * 0.16);
@@ -730,48 +899,68 @@ function outfit(torso, style) {
 }
 function headgear(head, style) {
   if (style.wardrobe === "dj") {
-    const band = part(head, "sweep", 0x40516e, 0, 5.3, -1, 9.3, 10.2, 8);
+    const band = part(head, "sweep", 0x242a34, 0, 2.2, -0.54, 6.62, 7.53, 5.4);
     band.rotation.z = -Math.PI * 0.18;
-    for (const x of [-1, 1]) {
-      part(head, "ball", 0x242d44, x * 9, 3, 0, 2.3, 3.5, 3.6);
-      part(head, "ball", style.trim, x * 10.4, 3, 0, 1, 2.6, 2.8);
+    for (const sign of [-1, 1]) {
+      part(head, "ball", 0x252a32, sign * 6.05, -0.3, -0.12, 1.27, 2.48, 2.21);
+      part(head, "ball", 0x596176, sign * 6.96, -0.3, -0.12, 0.64, 1.83, 1.7);
     }
-  }
-  if (style.cut === "beanie") {
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI) / 6;
-      part(
-        head,
-        "ball",
-        0x354158,
-        9.06 * Math.cos(a),
-        8.65,
-        8.05 * Math.sin(a),
-        1.25,
-        2.2,
-        1.25,
-      );
-    }
-    part(head, "patch", style.trim, 1.8, 8.7, 8.4, 3.2, 2.1, 1.4);
   }
   if (style.wardrobe === "alchemy")
-    part(head, "gem", style.trim, -7.4, 2.3, 6.5, 1.15, 1.4, 0.7);
-  if (style.cut === "swept") {
-    for (let i = 0; i < 3; i++)
-      part(
-        head,
-        "ball",
-        style.hair,
-        -4 + i * 2.7,
-        9.7 + i * 0.7,
-        6.7,
-        4,
-        1.4,
-        2.1,
-      ).rotation.z = 0.22;
+    part(head, "thinRing", 0xbfc6ae, -6.46, -1.58, -0.04, 0.42, 0.71, 0.36);
+}
+function buildChair(body) {
+  const charcoal = 0x32383b,
+    metal = 0x626f77,
+    upholstery = 0x2e414a;
+  part(body, "patch", upholstery, 0, 17.4, -2, 14, 3, 21).rotation.x = 0.12;
+  part(body, "patch", upholstery, 0, 23.3, -6.9, 14, 13, 3).rotation.x = -0.19;
+  part(body, "patch", charcoal, 0, 6.6, 11.35, 12.7, 1.7, 6).rotation.x = 0.11;
+  for (const sign of [-1, 1]) {
+    const x = sign * 7.3;
+    part(
+      body,
+      lace(
+        [
+          [x, 22.2, -6.8],
+          [x, 16.3, -4.5],
+          [x, 12.2, 4.3],
+          [x, 6.9, 11.7],
+        ],
+        0.58,
+      ),
+      metal,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+    );
+    part(body, "patch", charcoal, x, 20, 0.55, 2.3, 2, 11).rotation.x =
+      Math.PI / 2;
+    const wheel = joint(body, sign * 9.15, 9.5, -2.8, "wheel" + sign);
+    const rim = part(wheel, "thinRing", metal, 0, 0, 0, 8.14, 8.14, 3.8);
+    rim.rotation.y = Math.PI / 2;
+    const tyre = part(wheel, "thinRing", charcoal, 0, 0, 0, 9.15, 9.15, 9.4);
+    tyre.rotation.y = Math.PI / 2;
+    for (let i = 0; i < 6; i++)
+      part(wheel, "tube", metal, 0, 0, 0, 0.24, 16, 0.22).rotation.x =
+        (i * Math.PI) / 6;
+    part(wheel, "ball", charcoal, 0, 0, 0, 1.1, 1.8, 1.8);
+    part(
+      body,
+      "tube",
+      charcoal,
+      sign * 6.5,
+      3.15,
+      8.35,
+      2.45,
+      1.7,
+      2.45,
+    ).rotation.z = Math.PI / 2;
   }
 }
-
 // Bake decorative geometry into each joint once. Copies share buffers while
 // their pivots, poses and visibility remain independent.
 const bakedMat = new T.MeshStandardMaterial({
@@ -795,12 +984,15 @@ function mergeJointMeshes(root) {
         ? mesh.geometry.toNonIndexed()
         : mesh.geometry.clone();
       geometry.applyMatrix4(mesh.matrix);
-      const colors = new Float32Array(
-        geometry.getAttribute("position").count * 3,
-      );
-      for (let i = 0; i < colors.length; i += 3)
-        mesh.material.color.toArray(colors, i);
-      geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
+      const existing = geometry.getAttribute("color");
+      if (!existing) {
+        const colors = new Float32Array(
+          geometry.getAttribute("position").count * 3,
+        );
+        for (let i = 0; i < colors.length; i += 3)
+          mesh.material.color.toArray(colors, i);
+        geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
+      }
       return geometry;
     });
     const merged = mergeGeometries(buffers);
@@ -828,6 +1020,7 @@ export function buildLegend(name) {
       wrist: pivot("wrist" + side),
       hip: pivot("hip" + side),
       knee: pivot("knee" + side),
+      wheel: pivot("wheel" + side),
     })),
   };
   return figure;
@@ -896,7 +1089,7 @@ export function poseLegend(rig, state, time, progress = 0) {
     fall * 0.25 - breath * 0.025,
   );
   for (let i = 0; i < 2; i++) {
-    const { shoulder, elbow, wrist, hip, knee } = limbs[i];
+    const { shoulder, elbow, wrist, hip, knee, wheel } = limbs[i];
     const side = i * 2 - 1;
     const stride = move ? walk * side : 0;
     shoulder.rotation.set(
@@ -920,6 +1113,18 @@ export function poseLegend(rig, state, time, progress = 0) {
       Math.max(0, -stride) * 0.68 +
       fall * 0.33 +
       (i === 1 ? impact * kick * 0.42 : 0);
+    if (action === "orbit" && power) {
+      hip.rotation.x = -1.52 * impact;
+      hip.rotation.z = side * impact * 0.44;
+      knee.rotation.x = 1.48 * impact;
+      knee.rotation.y = side * 0.51 * impact;
+    } else knee.rotation.y = 0;
+    if (wheel) {
+      wheel.rotation.x = move ? time * 4 : 0;
+      hip.rotation.x = -1.32 + fall * 0.46;
+      knee.rotation.x = 1.2 + fall * 0.33;
+      if (move) shoulder.rotation.x = -0.87 + stride * 0.36;
+    }
   }
   flare.visible = power && impact > 0.13 && action !== "spin";
   if (flare.visible) {

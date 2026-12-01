@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4 · Sculture delle Leggende
+
+- Ricostruiti volti, mani, giacche, stivali e acconciature per proporzioni più naturali. I nuovi volti sono modellati in tre dimensioni con orbite, naso, labbra, mandibole ed espressioni distinte.
+- I vestiti hanno pieghe nella geometria e sfumature incorporate. Le silhouette riprendono elementi delle illustrazioni come la sedia con ruote animate di Piero, la veste da montagna di Geraci e il berretto a coste di Marco Iacchi.
+- Illuminazione dedicata per studio 3D e miniature. L’arena usa i nuovi modelli con le animazioni di battaglia.
+- Materiali e forme creati nel gioco. L’importazione di GLB e ritratti personali resta su dispositivo.
+
 ## 1.3 · Modelli delle Leggende
 
 - Nuove proporzioni, costumi e accessori per tutte le 15 Leggende. I modelli base riprendono elementi come il grembiule di Bush, la veste di Geraci, la console di Carlaccio e il berretto di Meli.

@@ -25,6 +25,22 @@ const world = new T.Vector3();
 const hitTest = new T.Raycaster();
 const plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
 const models = new Map();
+const useBuiltIn = document.querySelector("#preferBuiltIn"),
+  sourceControl = document.querySelector("#modelSourceControl");
+try {
+  useBuiltIn.checked = localStorage.zisaPreferBuiltIn === "1";
+} catch {}
+useBuiltIn.onchange = () => {
+  try {
+    localStorage.zisaPreferBuiltIn = useBuiltIn.checked ? "1" : "0";
+  } catch {}
+};
+function importedModel(name) {
+  return useBuiltIn.checked ? undefined : models.get(name);
+}
+function showSourceOption() {
+  sourceControl.hidden = models.size === 0;
+}
 const objects = new Map();
 const particles = new Map();
 const loader = new GLTFLoader();
@@ -342,7 +358,7 @@ function playCharacter(model, state, dt, time, progress) {
 }
 function newObject(o) {
   const group = new T.Group(),
-    spec = models.get(o.p?.[0]);
+    spec = importedModel(o.p?.[0]);
   const model = o.p ? makeCharacter(o.p[0], spec) : { rig: buildTower(o) };
   const { rig } = model;
   group.add(rig);
@@ -581,6 +597,7 @@ async function importModel(file, name, scale) {
     spec = await decode(data, scale);
   await writeModel(name, data, scale);
   models.set(name, spec);
+  showSourceOption();
 }
 const normalize = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 async function batchImport(files, includePortraits = false) {
@@ -697,6 +714,7 @@ document.querySelector("#removeModel").onclick = async () => {
   try {
     await writeModel(name, null);
     models.delete(name);
+    showSourceOption();
     status.textContent = "Modello rimosso · " + name;
   } catch (e) {
     status.textContent = e.message;
@@ -724,22 +742,32 @@ async function restoreModels() {
     try {
       const spec = await decode(value.data, value.scale || 1);
       if (!models.has(key)) models.set(key, spec);
+      showSourceOption();
     } catch {}
   }
 }
 void restoreModels();
 
+function lightStudio(target) {
+  target.add(new T.HemisphereLight(0xe4e9f1, 0x7f6750, 1.65));
+  const key = new T.DirectionalLight(0xffe6c9, 2.1);
+  key.position.set(-42, 66, 33);
+  target.add(key);
+  const rim = new T.DirectionalLight(0xacc7dd, 1.52);
+  rim.position.set(45, 37, -49);
+  target.add(rim);
+}
 const studio = new T.Scene();
 studio.background = new T.Color(0x29443a);
-light(studio);
+lightStudio(studio);
 const portraitCam = new T.PerspectiveCamera(34, 1, 1, 350);
 portraitCam.position.set(47, 62, 107);
 portraitCam.lookAt(0, 32, 0);
 const previewScene = new T.Scene();
-previewScene.background = new T.Color(0x243b35);
-light(previewScene);
-tube(23, 25, 4, 0xa38963, previewScene, 0, -2, 0, 10);
-tube(20, 23, 1.5, 0xb7a783, previewScene, 0, 0.2, 0, 10);
+previewScene.background = new T.Color(0x252e36);
+lightStudio(previewScene);
+tube(23, 24, 4, 0x5d5c57, previewScene, 0, -2, 0, 40);
+tube(21.5, 23, 1.5, 0x757169, previewScene, 0, 0.2, 0, 40);
 const animationPick = document.querySelector("#modelAnimation");
 const rotationPick = document.querySelector("#modelRotation");
 const previewStatus = document.querySelector("#previewStatus");
@@ -786,7 +814,7 @@ if (renderer) {
     for (const o of [...towers, ...units]) {
       alive.add(o.id);
       let v = objects.get(o.id);
-      if (v && v.spec !== models.get(o.p?.[0])) {
+      if (v && v.spec !== importedModel(o.p?.[0])) {
         removeObject(v);
         objects.delete(o.id);
         v = null;
@@ -840,7 +868,7 @@ function buildCardArt() {
       hex = "#" + new T.Color(style.coat).getHexString();
     poseLegend(fig, "attack", 0, 0.23);
     cardColors.set(name, hex);
-    studio.background.setHex(style.coat).lerp(new T.Color(0x344c39), 0.28);
+    studio.background.setHex(style.coat).lerp(new T.Color(0x26313b), 0.48);
     studio.add(fig);
     renderer.setSize(128, 128, false);
     renderer.render(studio, cam);
@@ -871,7 +899,7 @@ function drawPreview(now, dt) {
     preview.append(previewRenderer.domElement);
   }
   const name = roster[Number(pick.value) || 0][0],
-    spec = models.get(name),
+    spec = importedModel(name),
     state = animationPick.value;
   if (name !== previewName || spec !== previewSpec) {
     previewModel?.mixer?.stopAllAction();
