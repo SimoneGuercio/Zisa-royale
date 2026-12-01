@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6 · Leggende in primo piano
+
+- Volti con palpebre animate e acconciature scolpite. Occhi, stoffa, pelle, cuoio e metallo reagiscono alla luce in modo distinto usando un singolo materiale per ogni gruppo di parti.
+- Equipaggiamento più riconoscibile sulle 15 Leggende, abiti adattati alla superficie del torso e nuovi dettagli su bastone, volante, fiala e accessori.
+- Pose a riposo personalizzate e nuova scansione del movimento in attacco, dalla preparazione al colpo e al recupero.
+- Ritratti 3D ravvicinati per le carte e inquadratura **Primo piano** nello studio. Disponibile anche per i GLB importati.
+
 ## 1.5 · Presentazione di gioco
 
 - Copertina 3D con le Leggende, il palazzo e il paesaggio intorno ai Giardini, con inquadratura dedicata allo smartphone.

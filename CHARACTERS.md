@@ -4,7 +4,7 @@ Il gioco carica automaticamente una miniatura articolata per ciascuna delle 15 L
 
 ## Anteprima 3D
 
-Apri **Battaglia → Editor** o **Modifica** sulla carta della collezione. Nello studio puoi ruotare la miniatura, scegliere una delle cinque animazioni e rivederla dall’inizio. Per un GLB importato, lo studio mostra il nome della clip effettivamente riprodotta o indica se quella richiesta è assente. Se hai già importato GLB, puoi passare ai modelli del gioco con la casella sotto l’anteprima. La scelta vale anche in arena e i GLB restano disponibili.
+Apri **Battaglia → Editor** o **Modifica** sulla carta della collezione. Nello studio puoi ruotare la miniatura, scegliere l’inquadratura **Figura intera** o **Primo piano**, selezionare una delle cinque animazioni e rivederla dall’inizio. Per un GLB importato, lo studio mostra il nome della clip effettivamente riprodotta o indica se quella richiesta è assente. Se hai già importato GLB, puoi passare ai modelli del gioco con la casella sotto l’anteprima. La scelta vale anche in arena e i GLB restano disponibili.
 
 ## Importazione
 

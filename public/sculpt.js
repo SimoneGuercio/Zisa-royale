@@ -124,6 +124,72 @@ const faces = {
 };
 const eyebrow = (x, y, side, brow) =>
   3.13 + brow * (Math.abs(x) - 2) + y + side * 0.05;
+function makeEye(front, centre, height, side, irisColor, openness) {
+  const pos = [],
+    uv = [],
+    indices = [],
+    colors = [];
+  const sclera = new T.Color(eyePalette),
+    lid = new T.Color(0x756253);
+  const iris = new T.Color(irisColor),
+    irisShadow = iris.clone().multiplyScalar(0.42);
+  const black = new T.Color(pupil),
+    shine = new T.Color(0xfff6e5);
+  const columns = 38,
+    rows = 12;
+  for (let col = 0; col <= columns; col++) {
+    const u = col / columns,
+      x = 2 * (u - 0.5);
+    const curve = Math.max(0.006, Math.sin(Math.PI * u) ** 0.76);
+    for (let row = 0; row <= rows; row++) {
+      const v = row / rows;
+      const localX = x * 1.59,
+        localY =
+          side * x * 0.18 +
+          (v < 0.5 ? 0.92 : 1.08) * (v - 0.5) * curve * openness;
+      const bulge = curve * Math.sin(v * Math.PI);
+      const depth =
+        front(centre + localX, height + localY) -
+        front(centre, height) +
+        0.095 +
+        0.28 * bulge;
+      pos.push(localX, localY, depth);
+      uv.push(u, v);
+      const r = Math.hypot(
+        (localX + side * 0.11) / 0.56,
+        (localY - 0.025) / 0.53,
+      );
+      const colr =
+        r < 1.06
+          ? iris.clone().lerp(irisShadow, Math.min(0.91, r ** 3))
+          : sclera.clone().lerp(lid, (1 - bulge) ** 2 * 0.42);
+      colr.lerp(black, 1 - T.MathUtils.smoothstep(r, 0.39, 0.56));
+      colr.lerp(
+        shine,
+        0.94 *
+          (1 -
+            T.MathUtils.smoothstep(
+              Math.hypot(localX - 0.18, localY - 0.19),
+              0.062,
+              0.137,
+            )),
+      );
+      colr.toArray(colors, colors.length);
+      if (col < columns && row < rows) {
+        const i = col * (rows + 1) + row,
+          b = i + rows + 1;
+        indices.push(i, b, i + 1, i + 1, b, b + 1);
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
 export function sculptFace(head, style, part) {
   const profile = faces[style.wardrobe] || faces.apron;
   const add = (...args) => part(head, ...args);
@@ -232,60 +298,36 @@ export function sculptFace(head, style, part) {
     const centre = sign * 2.52,
       y = 1.84;
     if (style.glasses !== "shade") {
-      add(
-        "ball",
-        eyePalette,
+      const inner = new T.Group();
+      inner.name = "eye" + sign;
+      inner.position.set(centre, y, front(centre, y));
+      head.add(inner);
+      const openness =
+        style.wardrobe === "engineer"
+          ? 1.5
+          : style.wardrobe === "driver"
+            ? 1.03
+            : 1.24;
+      const eye = makeEye(
+        front,
         centre,
         y,
-        front(centre, y) + 0.12,
-        1.48,
-        0.57,
-        0.45,
-      ).rotation.z = sign * 0.12;
-      const iris = style.eyes || 0x624834;
-      add(
-        "ball",
-        iris,
-        centre - sign * 0.09,
-        y + 0.04,
-        front(centre, y) + 0.535,
-        0.5,
-        0.5,
-        0.15,
+        sign,
+        style.eyes || 0x8b6145,
+        openness,
       );
-      add(
-        "ball",
-        pupil,
-        centre - sign * 0.09,
-        y + 0.04,
-        front(centre, y) + 0.66,
-        0.25,
-        0.27,
-        0.09,
-      );
-      add(
-        "ball",
-        0xf4eee2,
-        centre + 0.07,
-        y + 0.19,
-        front(centre, y) + 0.74,
-        0.083,
-        0.086,
-        0.041,
-      );
-      const lid = [
-        [-1.42, 0.02],
-        [-0.65, 0.43],
-        [0.38, 0.47],
-        [1.35, 0.13],
-      ].map(([dx, dy]) => [
-        centre + dx,
-        y + dy + dx * sign * 0.12,
-        front(centre + dx, y + dy) + 0.28,
-      ]);
-      add(
-        stroke(lid, 0.14),
-        skin.clone().multiplyScalar(0.66).getHex(),
+      part(inner, eye, 0xffffff, 0, 0, 0, 1, 1, 1, false, "gloss");
+      const lid = [-1.42, -0.8, 0, 0.8, 1.42].map((dx) => {
+        const local = dx / 1.59;
+        const dy =
+          Math.sin(((local + 1) * Math.PI) / 2) ** 0.76 * 0.54 * openness +
+          local * sign * 0.18;
+        return [dx, dy, front(centre + dx, y + dy) - front(centre, y) + 0.13];
+      });
+      part(
+        inner,
+        stroke(lid, 0.09),
+        skin.clone().multiplyScalar(0.47).getHex(),
         0,
         0,
         0,
@@ -371,101 +413,130 @@ export function sculptFace(head, style, part) {
     0.22,
     0.16,
   );
-  sculptHair(add, style);
+  sculptHair(add, style, widths);
 }
 
-function sculptHair(add, style) {
+function sculptHair(add, style, widths) {
   const cut = style.cut,
     hair = style.hair;
   if (cut === "bald") return;
   const caps = cut === "beret" || cut === "beanie";
-  const dark = new T.Color(hair).multiplyScalar(0.67).getHex();
-  const bright = new T.Color(hair).lerp(new T.Color(0xa58365), 0.23).getHex();
-  const waves =
-    cut === "curl" ? 1 : cut === "spiked" ? 0.72 : cut === "swept" ? 0.5 : 0.2;
-  const hairProfile = [
-    [-2, 0.45, 0.58, -0.8],
-    [0, 4.9, 5, -0.9],
-    [2.6, 6.1, 6.18, -0.46],
-    [5.28, 6.15, 6.03, -0.33],
-    [7.4, 5.82, 5.65, -0.53],
-    [9.02, 4.95, 4.65, -0.67],
-    [10.23, 2.6, 2.7, -0.65],
-    [10.72, 0.05, 0.05, -0.8],
-  ];
+  const base = new T.Color(hair);
+  const dark = base.clone().multiplyScalar(0.67).getHex();
+  const bright = base.clone().lerp(new T.Color(0xb28b66), 0.29).getHex();
   if (!caps) {
-    const crown =
-      cut === "crop" || style.wardrobe === "suit"
-        ? 1
-        : cut === "curl"
-          ? 0.87
-          : 1;
-    const shaped = hairProfile.map(([y, w, d, z]) => [
-      y > 5.28 ? 5.28 + (y - 5.28) * crown : y,
-      w,
-      d,
-      z,
-    ]);
-    const geo = loft(
-      shaped,
-      52,
-      29,
-      (x, y, z, a) => {
-        const min =
-          2.15 + Math.max(0, Math.cos(a)) * 3.6 + Math.sin(a * 2) * 0.22;
-        const blend = T.MathUtils.clamp((y - min) / 4, 0, 1);
-        const hairRidge =
-          1 +
-          blend *
-            waves *
-            (0.045 * Math.sin(a * 13 + y * 0.59) +
-              0.033 * Math.sin(a * 19 - y * 0.37));
-        if (y < min) return [x * 0.63, z * 0.58];
-        return [x * hairRidge, z * hairRidge];
-      },
-      (x, y, z, a) =>
-        new T.Color(hair).lerp(
-          new T.Color(bright),
-          T.MathUtils.clamp(
-            0.12 +
-              0.26 * Math.sin(a * 10 + y * 0.7) +
-              0.21 * gaussian(y - 8.6, 1.9),
-            0,
-            0.65,
-          ),
-        ),
-    );
-    add(geo, 0xffffff, 0, 0, 0, 1, 1, 1);
+    const height =
+      cut === "curl"
+        ? 1.0
+        : cut === "swept"
+          ? 1.18
+          : cut === "spiked"
+            ? 0.89
+            : 0.48;
+    const spread =
+      cut === "tied"
+        ? 0.65
+        : cut === "swept"
+          ? 0.88
+          : cut === "curl"
+            ? 0.82
+            : 0.55;
+    const comb = cut === "swept" ? 0.69 : cut === "tied" ? -0.28 : 0.12;
+    const pos = [],
+      uv = [],
+      colors = [],
+      indices = [];
+    const sectors = 76,
+      rings = 30;
+    for (let j = 0; j <= rings; j++) {
+      const v = j / rings;
+      for (let i = 0; i < sectors; i++) {
+        const a = (i / sectors) * 2 * Math.PI;
+        const face = Math.max(Math.cos(a), 0);
+        const line =
+          -0.85 +
+          6.84 * face ** 0.66 +
+          0.75 * Math.sin(a) * face +
+          0.3 * Math.sin(a * 4 + 0.7) * face;
+        const y = T.MathUtils.lerp(line, 9.59, v);
+        const [rx, rz, z] = sample(widths, y);
+        const envelope = Math.sin(v * Math.PI * 0.96) ** 0.74;
+        const sweep = a + comb * (1 - v) ** 1.35;
+        const wave =
+          0.6 * Math.sin(sweep * 13 + 0.9 * v) +
+          0.4 * Math.cos(sweep * 19 - v * 3);
+        const curl =
+          cut === "curl" ? 0.3 * Math.sin(sweep * 10 + v * 5) * envelope : 0;
+        const d =
+          (0.11 + spread * envelope + curl) *
+            T.MathUtils.smoothstep(v, 0, 0.12) +
+          0.13 * wave * envelope;
+        const lean = cut === "swept" ? -0.88 * v ** 2 : 0;
+        pos.push(
+          (rx + d) * Math.sin(a) + lean,
+          y +
+            height *
+              T.MathUtils.smoothstep(v, 0.38, 1) *
+              (0.88 + 0.12 * Math.cos(a)),
+          (rz + d) * Math.cos(a) + z - 0.25 * v,
+        );
+        uv.push(i / sectors, v);
+        base
+          .clone()
+          .lerp(
+            new T.Color(bright),
+            T.MathUtils.clamp(0.12 + wave * 0.31 + envelope * 0.26, 0, 0.73),
+          )
+          .toArray(colors, colors.length);
+        if (j < rings) {
+          const index = j * sectors + i,
+            next = j * sectors + ((i + 1) % sectors);
+          indices.push(
+            index,
+            next,
+            index + sectors,
+            next,
+            next + sectors,
+            index + sectors,
+          );
+        }
+      }
+    }
+    const crown = new T.BufferGeometry();
+    crown.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    crown.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    crown.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    crown.setIndex(indices);
+    crown.computeVertexNormals();
+    add(crown, 0xffffff, 0, 0, 0, 1, 1, 1, false, "satin");
   }
-  if (cut === "curl") {
-    const dense = style.wardrobe === "engineer",
-      count = dense ? 16 : 12;
-    for (let i = 0; i < count; i++) {
-      const angle = i * 2.39996,
-        r = 4.4 * Math.sqrt((i + 0.4) / count);
-      const x = Math.cos(angle) * r,
-        z = Math.sin(angle) * r - 0.65;
-      const y = 8.3 + Math.cos(r * 0.24) * 1.21 + Math.sin(i * 1.7) * 0.33;
+  if (cut === "curl" || cut === "spiked" || cut === "swept") {
+    const curl = cut === "curl",
+      n = curl ? (style.wardrobe === "engineer" ? 10 : 7) : 5;
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1) - 0.5) * (curl ? 8.3 : 8.7);
+      const y =
+        8.65 -
+        Math.abs(x) * 0.27 +
+        Math.sin(i * 2.7) * 0.34 +
+        (style.wardrobe === "engineer" ? 0.44 : 0);
+      const v = curl ? 1.06 : cut === "spiked" ? 0.88 : 0.51;
+      const path = curl
+        ? [
+            [x - 0.48, y - 1.08, 5.02],
+            [x - 0.72, y - 0.18, 5.45],
+            [x + 0.22, y + 0.9, 4.87],
+            [x + 0.95, y + 0.82, 3.8],
+            [x + 0.63, y + 0.35, 3.25],
+          ]
+        : [
+            [x, y - 1.32, 4.83],
+            [x + 0.3, y + 0.12 * v, 5.08],
+            [x - 0.49, y + 1.05 * v, 4.51],
+            [x - 1.19, y + 0.95 * v, 2.38],
+          ];
       add(
-        "ball",
-        i % 4 === 0 ? bright : hair,
-        x,
-        y,
-        z,
-        1.31,
-        1.08 + (i % 2) * 0.22,
-        1.33,
-      ).rotation.y = angle;
-      add(
-        stroke(
-          [
-            [x + 0.92, y, z + 0.08],
-            [x + 0.25, y + 0.8, z + 0.87],
-            [x - 0.58, y + 0.72, z + 0.38],
-            [x - 0.36, y + 0.14, z - 0.26],
-          ],
-          0.26,
-        ),
+        stroke(path, curl ? 0.51 : 0.43),
         i % 3 === 0 ? bright : hair,
         0,
         0,
@@ -473,33 +544,8 @@ function sculptHair(add, style) {
         1,
         1,
         1,
-      );
-    }
-  } else if (
-    (cut === "swept" && style.wardrobe !== "suit") ||
-    cut === "spiked"
-  ) {
-    const raised = cut === "spiked" ? 1.2 : 0.81;
-    for (let i = 0; i < 5; i++) {
-      const x = (i / 4 - 0.5) * 8,
-        y = 8.15 + Math.sin(i * 1.8) * 0.39;
-      add(
-        stroke(
-          [
-            [x, y - 1.6, 4.41],
-            [x - 0.45, y + 0.42 * raised, 4.8],
-            [x - 1.4, y + 0.83 * raised, 2.4],
-            [x - 1.73, y + 0.7, 0.15],
-          ],
-          0.51,
-        ),
-        i === 1 ? bright : hair,
-        0,
-        0,
-        0,
-        1,
-        1,
-        1,
+        false,
+        "satin",
       );
     }
   }

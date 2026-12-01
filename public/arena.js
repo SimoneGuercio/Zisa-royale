@@ -906,10 +906,10 @@ void restoreModels();
 
 function lightStudio(target) {
   target.add(new T.HemisphereLight(0xe4e9f1, 0x7f6750, 1.65));
-  const key = new T.DirectionalLight(0xffe6c9, 2.1);
+  const key = new T.DirectionalLight(0xffe8ce, 2.45);
   key.position.set(-42, 66, 33);
   target.add(key);
-  const rim = new T.DirectionalLight(0xacc7dd, 1.52);
+  const rim = new T.DirectionalLight(0x9fcbff, 2.05);
   rim.position.set(45, 37, -49);
   target.add(rim);
 }
@@ -926,6 +926,7 @@ tube(23, 24, 4, 0x5d5c57, previewScene, 0, -2, 0, 40);
 tube(21.5, 23, 1.5, 0x757169, previewScene, 0, 0.2, 0, 40);
 const animationPick = document.querySelector("#modelAnimation");
 const rotationPick = document.querySelector("#modelRotation");
+const framingPick = document.querySelector("#modelFraming");
 const previewStatus = document.querySelector("#previewStatus");
 let previewRenderer, previewModel, previewName, previewSpec;
 let previewTime = 0,
@@ -1130,27 +1131,63 @@ function makeCover() {
   return picture;
 }
 function buildCardArt() {
-  const cam = new T.PerspectiveCamera(34, 1, 1, 320);
-  cam.position.set(37, 55, 110);
-  cam.lookAt(0, 29, 0);
+  const cam = new T.PerspectiveCamera(33, 1, 1, 320);
+  const surface = document.createElement("canvas");
+  surface.width = surface.height = 192;
+  const g = surface.getContext("2d");
+  const backdrop = new T.CanvasTexture(surface);
+  backdrop.colorSpace = T.SRGBColorSpace;
+  const paint = (style) => {
+    const accent = new T.Color(style.aura),
+      main = new T.Color(style.coat);
+    const color = (x) => "#" + main.clone().lerp(accent, x).getHexString();
+    const sky = g.createLinearGradient(0, 0, 180, 180);
+    sky.addColorStop(0, color(0.22));
+    sky.addColorStop(0.52, color(0.56));
+    sky.addColorStop(1, color(0.04));
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 192, 192);
+    const halo = g.createRadialGradient(87, 74, 7, 87, 74, 98);
+    halo.addColorStop(0, color(0.78));
+    halo.addColorStop(1, "transparent");
+    g.fillStyle = halo;
+    g.fillRect(0, 0, 192, 192);
+    g.strokeStyle = color(0.67);
+    for (let i = 0; i < 5; i++) {
+      g.globalAlpha = 0.16 + i * 0.014;
+      g.beginPath();
+      g.moveTo(-25, 38 + i * 39);
+      g.lineTo(220, -56 + i * 39);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    backdrop.needsUpdate = true;
+    studio.background = backdrop;
+  };
   let index = 0;
   const list = [...styles];
   function next() {
     if (index >= list.length) {
       cardsUI();
       if (page === "collection") renderCollection();
+      studio.background = null;
+      backdrop.dispose();
       return;
     }
     const [name, style] = list[index++];
-    const fig = buildLegend(name),
-      hex = "#" + new T.Color(style.coat).getHexString();
-    poseLegend(fig, "attack", 0, 0.23);
-    cardColors.set(name, hex);
-    studio.background.setHex(style.coat).lerp(new T.Color(0x26313b), 0.48);
+    const fig = buildLegend(name);
+    const side =
+      style.wardrobe === "robe" || style.wardrobe === "tweed" ? -1 : 1;
+    const target = 39 * style.height;
+    cam.position.set(side * 21, 54 * style.height, 75);
+    cam.lookAt(side * 2, target, 0);
+    poseLegend(fig, "attack", 0.18, 0.28);
+    cardColors.set(name, "#" + new T.Color(style.coat).getHexString());
+    paint(style);
     studio.add(fig);
-    renderer.setSize(128, 128, false);
+    renderer.setSize(160, 160, false);
     renderer.render(studio, cam);
-    cardArt.set(name, renderer.domElement.toDataURL("image/webp", 0.82));
+    cardArt.set(name, renderer.domElement.toDataURL("image/webp", 0.9));
     fig.removeFromParent();
     if (fitCamera.w) {
       renderer.setSize(fitCamera.w, fitCamera.h, false);
@@ -1217,8 +1254,17 @@ function drawPreview(now, dt) {
     (spec?.scale || 1) * 0.84,
     0.83 / portraitCam.aspect,
   );
-  portraitCam.position.set(0, 63 * renderScale, 122 * renderScale);
-  portraitCam.lookAt(0, 29 * (spec?.scale || 1), 0);
+  const scale = spec?.scale || 1;
+  const portrait = framingPick.value === "detail";
+  const height = spec
+    ? (53 * scale * spec.height) / spec.size
+    : (styles.get(name)?.height || 1) * 58;
+  portraitCam.position.set(
+    0,
+    portrait ? height * 0.92 + 16 : 63 * renderScale,
+    (portrait ? 72 : 122) * renderScale,
+  );
+  portraitCam.lookAt(0, portrait ? height * 0.78 : 29 * scale, 0);
   previewModel.group.rotation.y = T.MathUtils.degToRad(
     Number(rotationPick.value),
   );

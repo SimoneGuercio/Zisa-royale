@@ -389,15 +389,35 @@ function material(color, glow = false) {
     );
   return mats.get(key);
 }
-function part(parent, shape, color, x, y, z, w, h, d, glow = false) {
+const finishes = {
+  cloth: [0.79, 0],
+  skin: [0.58, 0],
+  satin: [0.37, 0.05],
+  leather: [0.55, 0.035],
+  metal: [0.29, 0.29],
+  gloss: [0.26, 0.06],
+};
+function part(
+  parent,
+  shape,
+  color,
+  x,
+  y,
+  z,
+  w,
+  h,
+  d,
+  glow = false,
+  finish = "cloth",
+) {
   const mesh = new T.Mesh(
     typeof shape === "string" ? shapes[shape] : shape,
     material(color, glow),
   );
   mesh.position.set(x, y, z);
   mesh.scale.set(w, h, d);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData.finish = finish;
   parent.add(mesh);
   return mesh;
 }
@@ -436,23 +456,29 @@ function prop(hand, style) {
       for (const x of [-1.4, 1.4])
         add("patch", 0xdd82f5, x, 2, 9, 0.7, 2.3, 0.7, true);
       break;
-    case "ribbon":
-      for (let i = 0; i < 5; i++)
-        add(
-          "ring",
-          c,
-          0,
-          i * 3 - 5,
-          6 + i * 1.6,
-          4 - i * 0.45,
-          3 - i * 0.4,
-          2,
-          true,
-        );
+    case "ribbon": {
+      const flow = lace(
+        [
+          [0, -3, 3],
+          [2, -0.8, 6],
+          [1.8, 5.6, 8.2],
+          [-2, 10.3, 9],
+          [-5, 10.5, 10.8],
+          [-6.3, 6.6, 12.4],
+          [-3.4, 4, 12.1],
+        ],
+        0.51,
+      );
+      add(flow, 0xa9d7e9, 0, 0, 0, 1, 1, 1, false, "satin");
+      add("gem", 0xd9f4ff, -3.3, 4, 12.1, 1.15, 1.8, 1.15, true);
+      add("ball", 0x33465a, 0, -2.6, 2.6, 1.8, 2.3, 1.6, false, "metal");
       break;
+    }
     case "flask":
-      add("ball", 0x9fe5a9, 0, 1, 6, 5.5, 5, 4.5, true);
+      add("ball", 0x42796d, 0, 1, 6, 5.5, 5, 4.5, false, "gloss");
+      add("ball", 0x7aff96, 0, -0.8, 7.23, 4.25, 2.75, 3.45, true);
       add("tube", 0x563e51, 0, 5, 6, 2.2, 5, 2.2);
+      add("tube", 0xa88d59, 0, 7.4, 6, 2.4, 1.1, 2.4, false, "metal");
       add("ring", c, 0, 0, 6, 6, 4, 6);
       break;
     case "gauntlet":
@@ -462,7 +488,21 @@ function prop(hand, style) {
       break;
     case "staff":
       add("tube", 0x66442f, 0, 5, 5, 1.4, 32, 1.4);
-      add("gem", c, 0, 22, 5, 3, 5, 3);
+      for (const y of [-7, 2.4, 16.9, 19.1])
+        add("tube", 0xb18a52, 0, y, 5, 1.55, 1.1, 1.55, false, "metal");
+      add("gem", 0xdcc483, 0, 22.75, 5, 2.85, 4.4, 2.72, false, "metal");
+      add(
+        "thinRing",
+        0xb99052,
+        0,
+        22.4,
+        5,
+        3.8,
+        3.13,
+        3.1,
+        false,
+        "metal",
+      ).rotation.x = 0.67;
       break;
     case "guitar":
       add("ball", 0x9d4c38, 0, -1, 5, 6, 7, 2.4);
@@ -495,7 +535,9 @@ function prop(hand, style) {
       add("gem", 0xffa05d, 0, 2, 7, 1.7, 1.7, 1.7, true);
       break;
     case "wheel":
-      add("ring", 0x232836, 0, 1, 6, 6, 6, 6);
+      add("ring", 0x232836, 0, 1, 6, 6, 6, 6, false, "leather");
+      add("thinRing", 0x89563c, 0, 1, 6.75, 5.9, 5.9, 2, false, "metal");
+      add("ball", 0x7e8890, 0, 1, 6.75, 1.58, 1.58, 0.81, false, "metal");
       add("patch", 0x48494a, 0, 1, 6, 9, 1.5, 1.6);
       add("box", c, 0, -1, 6, 1.5, 5, 1.5);
       break;
@@ -518,10 +560,6 @@ function makeJacket(style) {
   const base = new T.Color(style.coat);
   const shadow = base.clone().multiplyScalar(0.68);
   const highlight = base.clone().lerp(new T.Color(0xcab596), 0.13);
-  const suit = style.wardrobe === "suit" || style.wardrobe === "tweed";
-  const shirt = new T.Color(style.wardrobe === "suit" ? 0xe7e1d3 : 0xb5b39a);
-  const tie = new T.Color(0x282b2f);
-  const lapel = base.clone().lerp(new T.Color(0x9b8a73), 0.18);
   const profile = [
     [-11, 7.2, 4.35],
     [-9.2, 7.8, 4.97],
@@ -550,36 +588,181 @@ function makeJacket(style) {
         0.31 +
         0.23 * Math.sin(theta * 9 + y * 0.73) +
         0.11 * Math.sin(theta * 21 - y);
-      const color = base
+      return base
         .clone()
         .lerp(shadow, ripple)
         .lerp(highlight, Math.max(0, y) / 46);
-      if (!suit || Math.cos(theta) < 0.65 || y < -4.8 || y > 13.5) return color;
-      const edge = 0.83 + (y + 4.8) * 0.16;
-      const d = Math.abs(x);
-      const shirtWeight =
-        1 - T.MathUtils.smoothstep(d, edge - 0.28, edge + 0.28);
-      color.lerp(
-        lapel,
-        (1 - T.MathUtils.smoothstep(d, edge + 0.38, edge + 1.25)) * 0.9,
-      );
-      color.lerp(shirt, shirtWeight);
-      if (y < 12 && y > -3) {
-        const width = 0.31 + Math.max(0, 6 - y) * 0.04;
-        color.lerp(tie, 1 - T.MathUtils.smoothstep(d, width, width + 0.28));
-      }
-      return color;
     },
   );
+}
+// Garment panels conform to the jacket's rendered surface, even where it folds.
+function dressFront(torso, jacket, style) {
+  if (!["apron", "suit", "tweed", "robe"].includes(style.wardrobe)) return;
+  const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, 0, -1));
+  const form = new T.Mesh(jacket, new T.MeshBasicMaterial());
+  const sample = (x, y) => {
+    ray.ray.origin.set(x, y, 15);
+    return ray.intersectObject(form, false)[0]?.point.z || 0;
+  };
+  function panel(rows, color, offset, finish) {
+    const positions = [],
+      indices = [],
+      uv = [];
+    const last = rows.length - 1,
+      steps = Math.ceil((rows[last][0] - rows[0][0]) / 0.59),
+      cols = 7;
+    let section = 0;
+    for (let i = 0; i <= steps; i++) {
+      const v = i / steps,
+        y = T.MathUtils.lerp(rows[0][0], rows[last][0], v);
+      while (section < last - 1 && y > rows[section + 1][0]) section++;
+      const a = rows[section],
+        b = rows[section + 1],
+        q = (y - a[0]) / (b[0] - a[0]);
+      const left = T.MathUtils.lerp(a[1], b[1], q),
+        right = T.MathUtils.lerp(a[2], b[2], q);
+      for (let j = 0; j <= cols; j++) {
+        const u = j / cols,
+          x = T.MathUtils.lerp(left, right, u);
+        positions.push(
+          x,
+          y,
+          sample(x, y) + offset + 0.11 * Math.sin(u * Math.PI),
+        );
+        uv.push(u, v);
+        if (i < steps && j < cols) {
+          const n = i * (cols + 1) + j;
+          indices.push(
+            n,
+            n + 1,
+            n + cols + 1,
+            n + 1,
+            n + cols + 2,
+            n + cols + 1,
+          );
+        }
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    part(torso, geo, color, 0, 0, 0, 1, 1, 1, false, finish);
+  }
+  const mirrored = (r) => r.map(([y, l, r]) => [y, -r, -l]);
+  if (style.wardrobe === "apron") {
+    panel(
+      [
+        [4, -3.7, 3.7],
+        [8, -4.75, 4.75],
+        [13, -3.8, 3.8],
+      ],
+      0xdcd2bc,
+      0.14,
+    );
+    panel(
+      [
+        [-10, -6, 6],
+        [-5.7, -6.8, 6.8],
+        [-1, -5.33, 5.33],
+        [5.3, -4.15, 4.15],
+        [8, -3.7, 3.7],
+      ],
+      0x262a2e,
+      0.24,
+    );
+    const strap = [
+      [5.8, 3.3, 4.35],
+      [9.1, 4, 5.2],
+      [12.5, 4.05, 4.9],
+    ];
+    panel(strap, 0x353942, 0.3);
+    panel(mirrored(strap), 0x353942, 0.3);
+    panel(
+      [
+        [-6.3, -2.8, 2.8],
+        [-5.9, -3.2, 3.2],
+        [-3.4, -3.3, 3.3],
+      ],
+      0x4b4d51,
+      0.38,
+    );
+  } else if (style.wardrobe === "robe") {
+    panel(
+      [
+        [-3, -0.25, 2.8],
+        [3.6, -2.5, 1.3],
+        [8, -5.95, -1.7],
+        [12.4, -5.4, -1.8],
+      ],
+      0xb4a07d,
+      0.21,
+    );
+    panel(
+      [
+        [-5, -4.6, -0.6],
+        [-0.2, -2.9, 1.2],
+        [4.4, -0.17, 4.05],
+        [8, 2.19, 7],
+        [12.1, 3.3, 5.4],
+      ],
+      0x928466,
+      0.33,
+    );
+    panel(
+      [
+        [-5.8, -7, 7],
+        [-4.5, -7.15, 7.15],
+        [-3.85, -7, 7],
+      ],
+      0xc3b08a,
+      0.5,
+    );
+  } else {
+    const dark = style.wardrobe === "suit";
+    panel(
+      [
+        [-4.2, -0.26, 0.26],
+        [1, -1.26, 1.26],
+        [6.9, -2.37, 2.37],
+        [12.8, -3.8, 3.8],
+      ],
+      dark ? 0xe2e1da : 0xc2bda5,
+      0.14,
+    );
+    const lapel = [
+      [0.4, 0.85, 1.65],
+      [6.4, 1.77, 3.6],
+      [8.95, 2.16, 4.84],
+      [11.3, 2.86, 5.1],
+      [13, 3.24, 4.03],
+    ];
+    panel(lapel, dark ? 0x45536a : 0x858164, 0.3, "satin");
+    panel(mirrored(lapel), dark ? 0x45536a : 0x858164, 0.3, "satin");
+    panel(
+      [
+        [-2, -0.25, 0.25],
+        [-1.2, -0.66, 0.66],
+        [7.8, -0.4, 0.4],
+        [9.22, -0.48, 0.48],
+        [10.5, -0.8, 0.8],
+      ],
+      dark ? 0x232e46 : 0x4b4439,
+      0.36,
+      "satin",
+    );
+  }
+  form.material.dispose();
 }
 function makeFigure(style) {
   const rig = new T.Group(),
     body = joint(rig, 0, 0, 0);
   const seated = style.wardrobe === "tweed";
-  body.scale.set(style.width * 0.86, style.height, 0.9);
+  body.scale.set(style.width * 0.94, style.height, 0.97);
   const torso = joint(body, 0, 25, 0, "torso");
   const head = joint(torso, 0, 22.4, 0.65, "head");
-  head.scale.x = style.face;
+  head.scale.set(style.face * 1.065, 1.065, 1.06);
   const fabric = new T.Color(style.coat);
   const seam = fabric.clone().lerp(new T.Color(0xc0ad8e), 0.21).getHex();
   const trousers =
@@ -591,12 +774,15 @@ function makeFigure(style) {
           ? 0x625746
           : 0x303436;
   const leather = style.wardrobe === "robe" ? 0x423b32 : 0x303234;
-  part(torso, makeJacket(style), 0xffffff, 0, 0, 0, 1, 1, 1);
-  part(torso, "tube", style.skin, 0, 17, 0.12, 2.55, 5.8, 2.35);
+  const jacket = makeJacket(style);
+  part(torso, jacket, 0xffffff, 0, 0, 0, 1, 1, 1);
+  dressFront(torso, jacket, style);
+  part(torso, "tube", style.skin, 0, 17, 0.12, 2.55, 5.8, 2.35, false, "skin");
   part(torso, "tube", style.coat, 0, 13.7, 0.1, 3.02, 2.07, 2.85);
   part(torso, "patch", 0x3c3933, 0, -6, 5.7, 14, 1.44, 0.71);
   part(torso, "patch", style.trim, 0, -6, 6.1, 2.3, 1.81, 0.59);
   outfit(torso, style);
+  signatureKit(torso, style);
   for (const sign of [-1, 1]) {
     part(
       torso,
@@ -700,7 +886,7 @@ function makeFigure(style) {
     const knee = joint(hip, 0, -10, 0, "knee" + sign);
     part(hip, "thigh", trousers, 0, 0, 0, 1, 1, 1);
     part(knee, "trouser", trousers, 0, 0, 0, 1, 1, 1);
-    part(knee, "boot", leather, 0, 0, 0, 1, 1, 1);
+    part(knee, "boot", leather, 0, 0, 0, 1, 1, 1, false, "leather");
     const welt = new T.Color(leather)
       .lerp(new T.Color(0xae9380), 0.28)
       .getHex();
@@ -742,12 +928,7 @@ function outfit(torso, style) {
     part(torso, "ball", color, x, y, z, r, r, 0.75);
   switch (wardrobe) {
     case "apron":
-      panel(0xebe0cb, 0, 2, 6.6, 13, 16);
-      panel(0x2d3034, 0, -1, 7.3, 14, 12);
-      panel(0x47474a, 0, -4, 8.2, 8, 4);
-      for (const x of [-4.6, 4.6])
-        panel(0x302a2b, x, 6.3, 7, 2.4, 8, 1, x * 0.05);
-      panel(0x7d4757, 0, 8.2, 7.6, 5, 1.8);
+      panel(0x75433c, 0, 10.36, 5.78, 2.8, 1.37, 0.65);
       break;
     case "flight":
       for (const x of [-5, 5]) {
@@ -812,9 +993,6 @@ function outfit(torso, style) {
           ),
       );
       part(torso, cloth, 0xffffff, 0, 0, 0, 1, 1, 1);
-      panel(trim, 0, -4, 7.4, 18, 2.4);
-      for (const x of [-3.1, 3.1])
-        panel(0xe0c7a2, x, 3.4, 7, 3.4, 14, 1, x * 0.16);
       panel(0x464338, 0, 4, -7.7, 13, 12, 4, 0.1);
       break;
     case "scout":
@@ -897,6 +1075,300 @@ function outfit(torso, style) {
       panel(trim, 0, 3, 7, 3.6, 9, 1, 0.22);
   }
 }
+function signatureKit(torso, style) {
+  const add = (...args) => part(torso, ...args);
+  const gold = 0xbcb080,
+    leather = 0x5b4536,
+    steel = 0x71868d,
+    edge = style.trim;
+  const seam = (pts, color, size) =>
+    add(lace(pts, size), color, 0, 0, 0, 1, 1, 1);
+  switch (style.wardrobe) {
+    case "apron":
+      add("patch", 0xb88e55, -3.87, 6.5, 5.13, 1.1, 1.35, 0.61, false, "metal");
+      break;
+    case "flight":
+      for (const side of [-1, 1]) {
+        add(
+          "patch",
+          0x51637a,
+          side * 7.9,
+          10.85,
+          1.6,
+          4.2,
+          1.22,
+          5,
+          false,
+          "satin",
+        ).rotation.z = side * -0.22;
+        add(
+          "patch",
+          gold,
+          side * 7.9,
+          11.44,
+          2.38,
+          1.7,
+          0.5,
+          2.5,
+          false,
+          "metal",
+        );
+      }
+      break;
+    case "alchemy":
+      for (let i = 0; i < 3; i++) {
+        add(
+          "capsule",
+          i === 0 ? 0x52b998 : 0xc2ad65,
+          -6.8 + i * 1.5,
+          -1.7 + i * 0.37,
+          -6.4,
+          1.2,
+          2.9,
+          1.25,
+          false,
+          "gloss",
+        );
+        add(
+          "thinRing",
+          gold,
+          -6.8 + i * 1.5,
+          -0.51 + i * 0.37,
+          -6.5,
+          0.65,
+          0.66,
+          0.55,
+          false,
+          "metal",
+        ).rotation.x = Math.PI / 2;
+      }
+      add("gem", 0xa5df80, 0, 10.45, 5.95, 1.35, 1.63, 0.88, false, "gloss");
+      break;
+    case "jungle":
+      for (const side of [-1, 1]) {
+        add(
+          "patch",
+          0xb87943,
+          side * 7.8,
+          10.2,
+          -0.25,
+          3.9,
+          2.95,
+          5.25,
+          false,
+          "leather",
+        ).rotation.z = side * -0.37;
+        seam(
+          [
+            [side * 7, 11, 2],
+            [side * 8.6, 9.5, 1.9],
+            [side * 9.3, 9.5, 0.65],
+          ],
+          0xe4b166,
+          0.16,
+        );
+      }
+      break;
+    case "robe":
+      add(
+        "thinRing",
+        0xbf9a58,
+        -4.19,
+        7.2,
+        6.45,
+        1.37,
+        1.43,
+        0.95,
+        false,
+        "metal",
+      );
+      break;
+    case "scout":
+      add(
+        "patch",
+        leather,
+        -6,
+        2.1,
+        -7.2,
+        5.6,
+        7.8,
+        3.45,
+        false,
+        "leather",
+      ).rotation.z = 0.22;
+      add(
+        "tube",
+        0xb78251,
+        -6.3,
+        5.9,
+        -7.65,
+        2.76,
+        8,
+        2.65,
+        false,
+        "leather",
+      ).rotation.z = 0.42;
+      seam(
+        [
+          [-5.3, 11, 3.91],
+          [-2, 6.9, 6.24],
+          [3, -0.25, 5.95],
+          [5.1, -4.7, 5.2],
+        ],
+        0xc9a66c,
+        0.41,
+      );
+      break;
+    case "tech":
+      add("patch", 0x234d56, 0, 2.1, -6.16, 9, 10, 3.3, false, "metal");
+      for (const i of [-1, 0, 1])
+        add("patch", edge, i * 2.15, 2 + i * 0.55, -7.35, 1.1, 5.2, 0.9);
+      seam(
+        [
+          [-4.1, 7.5, -6.35],
+          [-5.4, 3, -7],
+          [-4.5, 0.2, -6.8],
+        ],
+        0x62bac1,
+        0.3,
+      );
+      break;
+    case "tweed":
+      add(
+        "thinRing",
+        0xbda381,
+        -4.55,
+        3.1,
+        5.89,
+        0.52,
+        0.52,
+        0.73,
+        false,
+        "metal",
+      );
+      seam(
+        [
+          [-4.4, 3, 5.91],
+          [-3.8, 1.9, 6.08],
+          [-2.8, 1.55, 6.17],
+        ],
+        gold,
+        0.13,
+      );
+      break;
+    case "stage":
+      seam(
+        [
+          [-7.8, 10, 2.3],
+          [-7.1, 7, 4.38],
+          [-7.4, 4.3, 3.7],
+        ],
+        edge,
+        0.27,
+      );
+      seam(
+        [
+          [7.8, 10, 2.3],
+          [7.1, 7, 4.38],
+          [7.4, 4.3, 3.7],
+        ],
+        edge,
+        0.27,
+      );
+      break;
+    case "dj":
+      add("patch", 0x3c465e, 0, 2.3, -6.77, 8, 9, 3.35, false, "satin");
+      for (let i = 0; i < 3; i++)
+        add(
+          "thinRing",
+          0x809bd2,
+          (i - 1) * 2.5,
+          2.3,
+          -7.81,
+          0.73,
+          0.73,
+          0.95,
+          false,
+          "metal",
+        );
+      break;
+    case "shirt":
+      add("gem", 0xe8c777, -4.61, 4.63, 6.17, 0.82, 1.1, 0.58, false, "metal");
+      break;
+    case "uniform":
+      for (const side of [-1, 1])
+        add(
+          "patch",
+          0x8e916b,
+          side * 7.76,
+          10.54,
+          0.18,
+          4,
+          1.45,
+          5.5,
+          false,
+          "leather",
+        ).rotation.z = side * -0.3;
+      break;
+    case "engineer":
+      add(
+        "patch",
+        0x465b68,
+        -4.5,
+        -2.3,
+        -6.17,
+        5.26,
+        7.13,
+        4.47,
+        false,
+        "metal",
+      );
+      add(
+        "tube",
+        steel,
+        -6.8,
+        2.2,
+        -7.09,
+        1.62,
+        4.1,
+        1.53,
+        false,
+        "metal",
+      ).rotation.z = 0.28;
+      seam(
+        [
+          [-4.5, 4.5, -7.9],
+          [-7.3, 6.3, -5],
+          [-8.26, 8.6, -2.9],
+          [-7, 10, -0.3],
+        ],
+        0xa6c8c1,
+        0.42,
+      );
+      break;
+    case "driver":
+      seam(
+        [
+          [-5.85, 11.25, 4.01],
+          [-4.9, 8.6, 5.4],
+          [-4.15, 4, 6.29],
+        ],
+        0xe6be8f,
+        0.21,
+      );
+      seam(
+        [
+          [5.85, 11.25, 4.01],
+          [4.9, 8.6, 5.4],
+          [4.15, 4, 6.29],
+        ],
+        0xe6be8f,
+        0.21,
+      );
+      add("patch", 0x582e26, 0, 4.53, -6.48, 9, 4.4, 2.3, false, "leather");
+      break;
+  }
+}
 function headgear(head, style) {
   if (style.wardrobe === "dj") {
     const band = part(head, "sweep", 0x242a34, 0, 2.2, -0.54, 6.62, 7.53, 5.4);
@@ -965,8 +1437,30 @@ function buildChair(body) {
 // their pivots, poses and visibility remain independent.
 const bakedMat = new T.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.72,
+  roughness: 1,
+  metalness: 0,
 });
+bakedMat.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      "#include <common>\nattribute vec2 finish;\nvarying vec2 vFinish;",
+    )
+    .replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvFinish = finish;",
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec2 vFinish;")
+    .replace(
+      "#include <roughnessmap_fragment>",
+      "#include <roughnessmap_fragment>\nroughnessFactor = vFinish.x;",
+    )
+    .replace(
+      "#include <metalnessmap_fragment>",
+      "#include <metalnessmap_fragment>\nmetalnessFactor = vFinish.y;",
+    );
+};
 const templates = new Map();
 function mergeJointMeshes(root) {
   root.traverse((group) => {
@@ -977,13 +1471,22 @@ function mergeJointMeshes(root) {
         mesh.material.emissiveIntensity === 0.35 &&
         mesh.material.emissive.getHex() === 0,
     );
-    if (source.length < 2) return;
+    if (!source.length) return;
     const buffers = source.map((mesh) => {
       mesh.updateMatrix();
       const geometry = mesh.geometry.index
         ? mesh.geometry.toNonIndexed()
         : mesh.geometry.clone();
       geometry.applyMatrix4(mesh.matrix);
+      const count = geometry.getAttribute("position").count;
+      const [roughness, metalness] =
+        finishes[mesh.userData.finish] || finishes.cloth;
+      const data = new Float32Array(count * 2);
+      for (let i = 0; i < data.length; i += 2) {
+        data[i] = roughness;
+        data[i + 1] = metalness;
+      }
+      geometry.setAttribute("finish", new T.BufferAttribute(data, 2));
       const existing = geometry.getAttribute("color");
       if (!existing) {
         const colors = new Float32Array(
@@ -1013,6 +1516,7 @@ export function buildLegend(name) {
     action: style.action,
     torso: pivot("torso"),
     head: pivot("head"),
+    eyes: [pivot("eye-1"), pivot("eye1")].filter(Boolean),
     flare: pivot("flare"),
     limbs: [-1, 1].map((side) => ({
       shoulder: pivot("shoulder" + side),
@@ -1044,15 +1548,41 @@ const choreography = {
   overload: [1.02, 1.73, 0.62, 0.52, 0.26, 2.2, 0.15],
   drive: [1.27, 1.37, 0.1, -0.32, 0.42, 1, 0.2],
 };
+// Distinct static silhouettes also make idle units readable from the arena camera.
+const stance = {
+  toast: [0.18, 0.38, -0.045],
+  signal: [0.28, 0.25, 0.055],
+  spin: [0.36, 0.42, 0.04],
+  brew: [0.19, 0.54, -0.055],
+  kick: [0.36, 0.28, 0.085],
+  slam: [0.12, 0.33, -0.065],
+  strum: [0.32, 0.29, 0.07],
+  orbit: [0.32, 0.29, -0.07],
+  scan: [0.16, 0.41, 0.04],
+  dance: [0.27, 0.33, -0.09],
+  mix: [0.39, 0.38, 0],
+  flare: [0.21, 0.38, 0.07],
+  aim: [0.34, 0.53, 0.075],
+  overload: [0.32, 0.46, -0.105],
+  drive: [0.39, 0.51, 0.06],
+};
 export const clipDuration = { attack: 0.52, special: 0.78, defeat: 0.8 };
 export function poseLegend(rig, state, time, progress = 0) {
-  const { torso, head, limbs, flare, action } = rig.userData.pose;
+  const { torso, head, eyes, limbs, flare, action } = rig.userData.pose;
   const move = state === "move",
     power = state === "special",
     attack = state === "attack",
     defeated = state === "defeat";
   const phase = T.MathUtils.clamp(progress, 0, 1);
-  const impact = attack || power ? Math.sin(Math.PI * phase) : 0;
+  const prepare = attack
+    ? Math.sin(Math.PI * T.MathUtils.clamp(phase / 0.29, 0, 1))
+    : 0;
+  const impact = attack
+    ? T.MathUtils.smoothstep(phase, 0.12, 0.48) *
+      (1 - T.MathUtils.smoothstep(phase, 0.57, 0.99))
+    : power
+      ? Math.sin(Math.PI * phase)
+      : 0;
   const fall = defeated ? T.MathUtils.smoothstep(phase, 0.12, 0.87) : 0;
   const pace =
     action === "slam"
@@ -1072,15 +1602,17 @@ export function poseLegend(rig, state, time, progress = 0) {
     action === "spin" && power ? phase * Math.PI * 2 : 0,
     fall * 0.74 + groove * 0.2,
   );
-  rig.position.y = -fall * 3;
+  rig.position.y = -fall * 3 + (move ? Math.abs(walk) * 0.53 : 0);
+  rig.position.z = attack ? 1.18 * impact - 0.59 * prepare : 0;
   torso.position.y =
     25 +
     (move ? Math.abs(walk) * 1.6 : breath * 0.45) +
     (power ? impact * lift : 0) -
-    fall * 3;
+    fall * 3 -
+    prepare * 0.81;
   torso.rotation.set(
-    move ? 0.16 : -0.035 + lean * impact,
-    turn * impact + groove * 0.17,
+    move ? 0.16 : -0.035 + lean * impact - 0.12 * prepare,
+    turn * impact + groove * 0.17 - turn * prepare * 0.26,
     fall * 0.24 + groove * 0.13,
   );
   head.rotation.set(
@@ -1093,7 +1625,10 @@ export function poseLegend(rig, state, time, progress = 0) {
     const side = i * 2 - 1;
     const stride = move ? walk * side : 0;
     shoulder.rotation.set(
-      -stride * 0.59 - impact * (i === 0 ? left : right) - groove * 0.38,
+      -stride * 0.59 -
+        impact * (i === 0 ? left : right) -
+        groove * 0.38 +
+        (i > 0 ? prepare * 0.44 : 0),
       -side * impact * 0.22,
       side * (0.21 + impact * reach + fall * 0.36),
     );
@@ -1126,6 +1661,26 @@ export function poseLegend(rig, state, time, progress = 0) {
       if (move) shoulder.rotation.x = -0.87 + stride * 0.36;
     }
   }
+  if (state === "idle") {
+    const [leftGuard, rightGuard, lean] = stance[action];
+    torso.rotation.z = lean;
+    const hands = [leftGuard, rightGuard];
+    for (let i = 0; i < 2; i++) {
+      const side = i * 2 - 1;
+      const { shoulder, elbow, hip } = limbs[i];
+      shoulder.rotation.x = -hands[i];
+      shoulder.rotation.z = side * (0.21 + Math.abs(lean) * 0.5);
+      elbow.rotation.x = -0.19 - hands[i] * 0.32;
+      if (action !== "scan") hip.rotation.z = side * 0.035;
+    }
+  }
+  const blink = (time + action.length * 0.42) % 3.73;
+  const openness = defeated
+    ? 1 - fall * 0.91
+    : blink < 0.2
+      ? 1 - Math.sin((blink * Math.PI) / 0.2) ** 2 * 0.9
+      : 1;
+  for (const eye of eyes) eye.scale.y = openness;
   flare.visible = power && impact > 0.13 && action !== "spin";
   if (flare.visible) {
     const arc = flare.children[0];
