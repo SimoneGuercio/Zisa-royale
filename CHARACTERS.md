@@ -1,5 +1,9 @@
-# Character design pipeline
+# Personaggi
 
-Each fictional character: name, portrait, silhouette, outfit, palette, ability, battle line, GLB model, optional audio. Use consent for real friends' likenesses and voices. Keep personal assets local unless explicitly approved.
+Il gioco carica automaticamente una miniatura articolata per ciascuna delle 15 Leggende. Il design riprende silhouette, costumi e accessori del materiale di riferimento con volti cartoon originali. Modelli importati con lo stesso nome sostituiscono le miniature su quel browser. Gli altri giocatori vedono i propri modelli locali o le miniature base. I ritratti originali compaiono nella collezione e nella mano contro il bot.
 
-Recommended GLB: stylized low-poly, centered at feet, one material atlas where possible, idle/walk/attack animations for future integration. Existing editor imports static GLB and normalizes size; imported animation clips are not yet played.
+## Importazione
+
+In **Battaglia → Editor → Archivio ZIP del Character Lab**, apri un pacchetto che contiene `models/*.glb` e facoltativamente `portraits/*.jpg`. Vanno bene anche PNG e WebP. Lo ZIP viene aperto nel browser. Esempio di corrispondenza automatica: `Marco_Iacchi.glb` → Marco Iacchi.
+
+L’editor accetta anche una cartella, più file GLB o un singolo GLB con scala impostabile. I modelli devono contenere tutte le risorse. Le clip riconosciute sono Idle, Move o Walk, Attack, Special e Defeat, indipendentemente da maiuscole e minuscole. I GLB restano in IndexedDB. I ritratti, le voci e il mazzo restano nella memoria locale del browser. Un cambio di dominio o browser richiede un nuovo import. **Esporta carte** salva roster e mazzo in JSON.

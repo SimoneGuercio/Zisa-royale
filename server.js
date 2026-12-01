@@ -1,1 +1,99 @@
-const express=require('express'),http=require('http'),{Server}=require('socket.io'),crypto=require('crypto');const app=express(),server=http.createServer(app),io=new Server(server,{maxHttpBufferSize:100000});app.use(express.static(__dirname));const rooms=new Map();io.on('connection',s=>{function leave(){const r=rooms.get(s.data.room);if(!r)return;io.to(r.code).emit('peer-left');rooms.delete(r.code);for(const id of r.players){const p=io.sockets.sockets.get(id);if(p){p.leave(r.code);delete p.data.room}}}s.on('create',()=>{leave();let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));rooms.set(code,{code,players:[s.id],last:0});s.data.room=code;s.join(code);s.emit('room',code)});s.on('join',code=>{if(typeof code!=='string')return;code=code.trim().toUpperCase();const r=rooms.get(code);if(!r||r.players.length!==1||r.players.includes(s.id))return s.emit('notice','Stanza non disponibile');leave();r.players.push(s.id);s.data.room=code;s.join(code);r.players.forEach((id,i)=>io.to(id).emit('start',{host:i===0,code}))});s.on('state',v=>{const r=rooms.get(s.data.room);if(!r||r.players[0]!==s.id||r.players.length!==2||Date.now()-r.last<40||!v||!Array.isArray(v.units)||!Array.isArray(v.towers))return;r.last=Date.now();s.to(r.code).emit('state',v)});s.on('deploy',v=>{const r=rooms.get(s.data.room);if(!r||r.players[1]!==s.id||!v||!Number.isInteger(v.card)||!Number.isFinite(v.x)||!Number.isFinite(v.y))return;io.to(r.players[0]).emit('deploy',v)});s.on('leave',leave);s.on('disconnect',leave)});server.listen(process.env.PORT||3000);
+const express = require("express");
+const http = require("node:http");
+const { randomBytes } = require("node:crypto");
+const { Server } = require("socket.io");
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { maxHttpBufferSize: 200_000 });
+const rooms = new Map();
+
+app.get("/", (_request, response) =>
+  response.sendFile("index.html", { root: __dirname }),
+);
+app.use("/public", express.static(__dirname + "/public"));
+app.use("/backups", express.static(__dirname + "/backups"));
+app.use("/vendor/fflate", express.static(__dirname + "/node_modules/fflate"));
+app.use("/vendor/three", express.static(__dirname + "/node_modules/three"));
+
+io.on("connection", (socket) => {
+  function leave() {
+    const room = rooms.get(socket.data.room);
+    if (!room) return;
+    socket.to(room.code).emit("peer-left");
+    rooms.delete(room.code);
+    for (const id of room.players) {
+      const peer = io.sockets.sockets.get(id);
+      if (!peer) continue;
+      peer.leave(room.code);
+      delete peer.data.room;
+    }
+  }
+
+  socket.on("create", () => {
+    leave();
+    let code;
+    do {
+      code = randomBytes(3).toString("hex").toUpperCase();
+    } while (rooms.has(code));
+    rooms.set(code, { code, players: [socket.id], last: 0 });
+    socket.data.room = code;
+    socket.join(code);
+    socket.emit("room", code);
+  });
+
+  socket.on("join", (value) => {
+    if (typeof value !== "string") return;
+    const code = value.trim().toUpperCase();
+    const room = rooms.get(code);
+    if (
+      !room ||
+      room.players.length !== 1 ||
+      room.players.includes(socket.id)
+    ) {
+      socket.emit("notice", "Stanza non disponibile");
+      return;
+    }
+    leave();
+    room.players.push(socket.id);
+    socket.data.room = code;
+    socket.join(code);
+    room.players.forEach((id, i) =>
+      io.to(id).emit("start", { host: i === 0, code }),
+    );
+  });
+
+  socket.on("state", (snapshot) => {
+    const room = rooms.get(socket.data.room);
+    if (
+      !room ||
+      room.players[0] !== socket.id ||
+      room.players.length !== 2 ||
+      Date.now() - room.last < 40 ||
+      !Array.isArray(snapshot?.units) ||
+      !Array.isArray(snapshot?.towers) ||
+      !Array.isArray(snapshot?.hand) ||
+      !Array.isArray(snapshot?.queue)
+    )
+      return;
+    room.last = Date.now();
+    socket.to(room.code).emit("state", snapshot);
+  });
+
+  socket.on("deploy", (command) => {
+    const room = rooms.get(socket.data.room);
+    if (
+      !room ||
+      room.players[1] !== socket.id ||
+      !Number.isInteger(command?.card) ||
+      !Number.isFinite(command.x) ||
+      !Number.isFinite(command.y)
+    )
+      return;
+    io.to(room.players[0]).emit("deploy", command);
+  });
+
+  socket.on("leave", leave);
+  socket.on("disconnect", leave);
+});
+server.listen(process.env.PORT || 3000);

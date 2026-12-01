@@ -1,3 +1,10 @@
 # Leggende della Zisa
 
-15 characters based on the supplied fictional card presentation. Initial stats are proposed balance values. Default online deck uses first eight cards. Existing local saves are preserved. Synergies: Riggio/Carlaccio and Piero/Campione +25% damage within 120 units; Guercio with Passiglia and Gambe +50%; Ferotti/Crivello rivalry +25%; Passiglia takes half direct damage from Ferotti. Existing generic power system is reused; unique transformations and custom GLB animation integration remain pending. Personal portraits and models are not published in the public repository. Browser and multiplayer tests pending.
+15 personaggi, ciascuno con un proprio costo, tipo di potere e animazione. Il mazzo iniziale delle stanze online usa le prime otto carte ufficiali. Contro il bot si usa il mazzo salvato.
+
+- Riggio e Carlaccio aumentano il danno del 25% quando combattono vicini. Piero riceve lo stesso bonus vicino a Campione.
+- Guercio ottiene +50% vicino sia a Passiglia sia a Gambe.
+- Ferotti e Crivello infliggono +25% di danni l’uno all’altro. Passiglia dimezza i danni diretti di Ferotti.
+- Geraci cresce e recupera vita quando attacca. Iona colpisce anche i nemici vicini, Piero ritarda gli attacchi in area e Marco Iacchi accelera temporaneamente.
+
+I preset e i poteri conservano il bilanciamento sperimentale di v1.1.

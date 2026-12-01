@@ -3,7 +3,7 @@ services:
     name: zisa-royale
     runtime: node
     plan: free
-    branch: release/v1.0
-    buildCommand: npm install
+    branch: feature/v1.1-legends
+    buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /
