@@ -399,6 +399,43 @@ nav button.active {
 #fields input {
   width: 100%;
 }
+.model-studio {
+  margin: 14px 0;
+  padding: 12px;
+  background: #102924;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#preview {
+  height: clamp(245px, 42vh, 390px);
+  margin: 10px 0 2px;
+  background: #243b35;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.model-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.model-controls label {
+  display: grid !important;
+  gap: 5px;
+}
+.model-controls button {
+  margin: 7px 0;
+}
+#modelRotation {
+  accent-color: var(--gold);
+  height: 40px;
+}
+#previewStatus {
+  margin: 2px 0;
+  min-height: 1.3em;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 #preview canvas {
   width: 100%;
   height: 100%;

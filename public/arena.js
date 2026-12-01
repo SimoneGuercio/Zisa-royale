@@ -3,7 +3,7 @@ import { unzipSync } from "fflate";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildLegend, poseLegend, styles } from "./legends.js";
+import { buildLegend, clipDuration, poseLegend, styles } from "./legends.js";
 
 const board = document.querySelector("#board");
 const frame = document.querySelector("#arena");
@@ -296,28 +296,55 @@ const unitBaseGeo = new T.RingGeometry(13, 16, 24);
 const unitBases = [0xd77969, 0x78cee4].map(
   (color) => new T.MeshBasicMaterial({ color, side: T.DoubleSide }),
 );
+function makeCharacter(name, spec) {
+  if (!spec) return { rig: buildLegend(name) };
+  const rig = clone(spec.root);
+  const scale = (53 / spec.size) * spec.scale;
+  rig.scale.multiplyScalar(scale);
+  rig.position.set(
+    -spec.center.x * scale,
+    -spec.minY * scale,
+    -spec.center.z * scale,
+  );
+  const mixer = new T.AnimationMixer(rig);
+  const actions = new Map(
+    spec.clips.map((clip) => [
+      clip.name.trim().toLowerCase(),
+      mixer.clipAction(clip),
+    ]),
+  );
+  return { rig, mixer, actions };
+}
+function characterClip(model, state) {
+  return (
+    model.actions?.get(state) ||
+    (state === "move" ? model.actions?.get("walk") : undefined)
+  );
+}
+function playCharacter(model, state, dt, time, progress) {
+  if (!model.mixer) {
+    poseLegend(model.rig, state, time, progress);
+    return;
+  }
+  const exact = characterClip(model, state);
+  const action = exact || model.actions.get("idle");
+  if (action && action !== model.current) {
+    model.current?.fadeOut(0.12);
+    const once = exact && Boolean(clipDuration[state]);
+    action
+      .reset()
+      .setLoop(once ? T.LoopOnce : T.LoopRepeat, once ? 1 : Infinity);
+    action.clampWhenFinished = Boolean(once);
+    action.fadeIn(0.1).play();
+    model.current = action;
+  }
+  model.mixer.update(dt);
+}
 function newObject(o) {
   const group = new T.Group(),
     spec = models.get(o.p?.[0]);
-  let rig, mixer, actions;
-  if (!o.p) rig = buildTower(o);
-  else if (spec) {
-    rig = clone(spec.root);
-    const scale = (53 / spec.size) * spec.scale;
-    rig.scale.multiplyScalar(scale);
-    rig.position.set(
-      -spec.center.x * scale,
-      -spec.minY * scale,
-      -spec.center.z * scale,
-    );
-    mixer = new T.AnimationMixer(rig);
-    actions = new Map(
-      spec.clips.map((clip) => [
-        clip.name.toLowerCase(),
-        mixer.clipAction(clip),
-      ]),
-    );
-  } else rig = buildLegend(o.p[0]);
+  const model = o.p ? makeCharacter(o.p[0], spec) : { rig: buildTower(o) };
+  const { rig } = model;
   group.add(rig);
   if (o.p) {
     const base = new T.Mesh(unitBaseGeo, unitBases[o.s]);
@@ -326,7 +353,13 @@ function newObject(o) {
     group.add(base);
   }
   const bar = new T.Group();
-  bar.position.y = o.p ? 59 : o.king ? 90 : 74;
+  bar.position.y = o.p
+    ? spec
+      ? (53 * spec.scale * spec.height) / spec.size + 7
+      : (styles.get(o.p[0])?.height || 1) * 55 + 7
+    : o.king
+      ? 90
+      : 74;
   const bg = new T.Mesh(healthGeometry, barBg),
     hp = new T.Mesh(healthGeometry, barFg);
   bg.scale.set(1.13, 1.6, 1);
@@ -335,7 +368,7 @@ function newObject(o) {
   bar.add(bg, hp);
   group.add(bar);
   scene.add(group);
-  return { group, rig, bar, hp, spec, mixer, actions };
+  return { ...model, group, bar, hp, spec };
 }
 function removeObject(view) {
   view.mixer?.stopAllAction();
@@ -386,31 +419,18 @@ function animate(view, o, dt, now) {
         : state === "attack"
           ? (0.42 - o.attack) / 0.26
           : state === "special"
-            ? 1 - o.special / 0.65
+            ? 1 - o.special / 0.39
             : 0;
-    view.group.scale.setScalar(o.giant > 0 ? 1.46 : 1);
+    const scale = o.giant > 0 ? 1.46 : 1;
+    view.group.scale.setScalar(
+      T.MathUtils.lerp(view.group.scale.x, scale, Math.min(1, dt * 11)),
+    );
     view.group.rotation.y =
       (o.angle ?? (o.s ? Math.PI : 0)) +
-      (o.p[0] === "Iona" && state === "special" ? progress * Math.PI * 2 : 0);
-    if (view.mixer) {
-      const action =
-        view.actions.get(state) ||
-        (state === "move" ? view.actions.get("walk") : null) ||
-        view.actions.get("idle");
-      if (action && action !== view.current) {
-        view.current?.fadeOut(0.12);
-        const once =
-          ["attack", "special", "defeat"].includes(state) &&
-          action !== view.actions.get("idle");
-        action
-          .reset()
-          .setLoop(once ? T.LoopOnce : T.LoopRepeat, once ? 1 : Infinity);
-        action.clampWhenFinished = once;
-        action.fadeIn(0.1).play();
-        view.current = action;
-      }
-      view.mixer.update(dt);
-    } else poseLegend(view.rig, state, now + o.x * 0.033, progress);
+      (view.mixer && o.p[0] === "Iona" && state === "special"
+        ? progress * Math.PI * 2
+        : 0);
+    playCharacter(view, state, dt, now + o.x * 0.033, progress);
   }
   view.bar.quaternion
     .copy(view.group.quaternion)
@@ -551,6 +571,7 @@ async function decode(data, scale) {
     clips,
     scale,
     size: Math.max(size.x, size.y, size.z, 0.001),
+    height: size.y,
     center: box.getCenter(new T.Vector3()),
     minY: box.min.y,
   };
@@ -714,7 +735,24 @@ light(studio);
 const portraitCam = new T.PerspectiveCamera(34, 1, 1, 350);
 portraitCam.position.set(47, 62, 107);
 portraitCam.lookAt(0, 32, 0);
-let previewRenderer, previewRig, previewSpec, previewName, previewMixer;
+const previewScene = new T.Scene();
+previewScene.background = new T.Color(0x243b35);
+light(previewScene);
+tube(23, 25, 4, 0xa38963, previewScene, 0, -2, 0, 10);
+tube(20, 23, 1.5, 0xb7a783, previewScene, 0, 0.2, 0, 10);
+const animationPick = document.querySelector("#modelAnimation");
+const rotationPick = document.querySelector("#modelRotation");
+const previewStatus = document.querySelector("#previewStatus");
+let previewRenderer, previewModel, previewName, previewSpec;
+let previewTime = 0,
+  previewState;
+document.querySelector("#restartAnimation").onclick = () => restartPreview();
+function restartPreview() {
+  previewTime = 0;
+  previewModel?.mixer?.stopAllAction();
+  if (previewModel) previewModel.current = undefined;
+}
+if (!renderer) previewStatus.textContent = "L’anteprima 3D richiede WebGL.";
 if (renderer) {
   light(scene, true);
   buildGarden();
@@ -787,8 +825,8 @@ function makeCover() {
 }
 function buildCardArt() {
   const cam = new T.PerspectiveCamera(34, 1, 1, 320);
-  cam.position.set(30, 53, 88);
-  cam.lookAt(0, 35, 0);
+  cam.position.set(37, 55, 110);
+  cam.lookAt(0, 29, 0);
   let index = 0;
   const list = [...styles];
   function next() {
@@ -800,12 +838,10 @@ function buildCardArt() {
     const [name, style] = list[index++];
     const fig = buildLegend(name),
       hex = "#" + new T.Color(style.coat).getHexString();
-    poseLegend(fig, "attack", 0, 0.32);
+    poseLegend(fig, "attack", 0, 0.23);
     cardColors.set(name, hex);
     studio.background.setHex(style.coat).lerp(new T.Color(0x344c39), 0.28);
     studio.add(fig);
-    const w = renderer.domElement.width,
-      h = renderer.domElement.height;
     renderer.setSize(128, 128, false);
     renderer.render(studio, cam);
     cardArt.set(name, renderer.domElement.toDataURL("image/webp", 0.82));
@@ -824,38 +860,42 @@ function drawPreview(now, dt) {
     previewRenderer = makeRenderer();
     if (!previewRenderer) {
       drawPreview.unavailable = true;
+      previewStatus.textContent = "L’anteprima 3D richiede WebGL.";
       return;
     }
+    previewRenderer.shadowMap.enabled = false;
+    previewRenderer.domElement.setAttribute(
+      "aria-label",
+      "Anteprima del personaggio",
+    );
     preview.append(previewRenderer.domElement);
   }
   const name = roster[Number(pick.value) || 0][0],
-    spec = models.get(name);
+    spec = models.get(name),
+    state = animationPick.value;
   if (name !== previewName || spec !== previewSpec) {
-    previewMixer?.stopAllAction();
-    previewRig?.removeFromParent();
-    previewMixer = undefined;
+    previewModel?.mixer?.stopAllAction();
+    previewModel?.group.removeFromParent();
     previewName = name;
     previewSpec = spec;
+    const model = makeCharacter(name, spec);
     const group = new T.Group();
-    if (spec) {
-      const model = clone(spec.root),
-        scale = (53 / spec.size) * spec.scale;
-      model.scale.multiplyScalar(scale);
-      model.position.set(
-        -spec.center.x * scale,
-        -spec.minY * scale,
-        -spec.center.z * scale,
-      );
-      group.add(model);
-      const idle = spec.clips.find((c) => c.name.toLowerCase() === "idle");
-      if (idle) {
-        previewMixer = new T.AnimationMixer(model);
-        previewMixer.clipAction(idle).play();
-      }
-    } else group.add(buildLegend(name));
-    studio.add(group);
-    previewRig = group;
+    group.add(model.rig);
+    previewScene.add(group);
+    previewModel = { ...model, group };
+    restartPreview();
   }
+  if (previewState !== state) {
+    previewState = state;
+    restartPreview();
+  }
+  const clip = characterClip(previewModel, state);
+  const status = spec
+    ? clip
+      ? "Modello importato · " + clip.getClip().name
+      : "Modello importato · animazione selezionata assente"
+    : "Modello di Zisa Royale";
+  if (previewStatus.textContent !== status) previewStatus.textContent = status;
   const w = preview.clientWidth,
     h = preview.clientHeight;
   if (!w || !h) return;
@@ -866,11 +906,26 @@ function drawPreview(now, dt) {
     portraitCam.aspect = w / h;
     portraitCam.updateProjectionMatrix();
   }
-  previewRig.rotation.y = now * 0.55;
-  studio.background.setHex(0x29443a);
-  if (!spec) poseLegend(previewRig.children[0], "idle", now);
-  previewMixer?.update(dt);
-  previewRig.visible = true;
-  previewRenderer.render(studio, portraitCam);
-  previewRig.visible = false;
+  const renderScale = Math.max(
+    1,
+    (spec?.scale || 1) * 0.84,
+    0.83 / portraitCam.aspect,
+  );
+  portraitCam.position.set(0, 63 * renderScale, 122 * renderScale);
+  portraitCam.lookAt(0, 29 * (spec?.scale || 1), 0);
+  previewModel.group.rotation.y = T.MathUtils.degToRad(
+    Number(rotationPick.value),
+  );
+  previewTime += dt;
+  const duration = clip?.getClip().duration || clipDuration[state];
+  if (duration && clipDuration[state] && previewTime > duration + 0.65)
+    restartPreview();
+  playCharacter(
+    previewModel,
+    state,
+    dt,
+    previewTime,
+    duration ? previewTime / duration : 0,
+  );
+  previewRenderer.render(previewScene, portraitCam);
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3 · Modelli delle Leggende
+
+- Nuove proporzioni, costumi e accessori per tutte le 15 Leggende. I modelli base riprendono elementi come il grembiule di Bush, la veste di Geraci, la console di Carlaccio e il berretto di Meli.
+- Coreografie distinte per gli attacchi, con polsi articolati, cadute e scie colorate per i poteri. L’arena usa le stesse miniature della collezione.
+- Studio 3D nell’editor con rotazione manuale e anteprima di riposo, camminata, attacco, potere e sconfitta. Funziona anche con le clip presenti nei GLB importati.
+- Geometrie decorative accorpate per articolazione e riusate tra le unità dello stesso personaggio.
+
 ## 1.2 · Giardini della Zisa
 
 - Arena verticale 600 × 960 con canale, attraversamento ai due ponti, palazzo, pietra, aiuole, palme, fontane e torri di squadra. La camera, il puntamento e la HUD si adattano al viewport.

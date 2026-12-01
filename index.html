@@ -110,19 +110,41 @@
             ><button id="clearMedia">Rimuovi foto e voce</button
             ><small id="mediaStatus">Media locali, non condivisi online.</small>
           </div>
-          <div
-            id="preview"
-            style="
-              height: 240px;
-              background: #172a38;
-              border-radius: 12px;
-              overflow: hidden;
-            "
-          ></div>
+          <div class="model-studio">
+            <label for="pick">Personaggio</label>
+            <select id="pick" onchange="load()"></select>
+            <div id="preview"></div>
+            <div class="model-controls">
+              <label
+                >Animazione
+                <select id="modelAnimation">
+                  <option value="idle">Riposo</option>
+                  <option value="move">Camminata</option>
+                  <option value="attack">Attacco</option>
+                  <option value="special">Potere</option>
+                  <option value="defeat">Sconfitta</option>
+                </select>
+              </label>
+              <label
+                >Rotazione
+                <input
+                  id="modelRotation"
+                  type="range"
+                  min="-180"
+                  max="180"
+                  value="15"
+                />
+              </label>
+              <button id="restartAnimation" type="button">
+                Rivedi animazione
+              </button>
+            </div>
+            <p id="previewStatus" role="status"></p>
+          </div>
           <label
             ><input type="checkbox" id="voice" style="width: auto" /> Doppiaggio
             sintetico italiano</label
-          ><select id="pick" onchange="load()"></select>
+          >
           <div id="fields"></div>
           <label
             >Potere
