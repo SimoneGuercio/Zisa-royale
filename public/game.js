@@ -227,8 +227,89 @@ function makeCardArt(p, key, local = true) {
   } else visual.textContent = p[1];
   return visual;
 }
+const hud = {
+  status: document.querySelector("#status"),
+  boost: document.querySelector("#boost"),
+  energy: document.querySelector("#energyValue"),
+  meter: document.querySelector("#energybar"),
+  player: document.querySelector("#playerScore"),
+  rival: document.querySelector("#rivalScore"),
+  result: document.querySelector("#battleResult"),
+  title: document.querySelector("#resultTitle"),
+  score: document.querySelector("#resultScore"),
+  rematch: document.querySelector("#rematch"),
+  deploy: document.querySelector("#deployMessage"),
+  options: document.querySelector("#battleOptions"),
+  hand: document.querySelector("#cards"),
+};
+const levelChip = document.querySelector("#playerLevel");
+const soundToggle = document.querySelector("#gameSound");
+try {
+  soundToggle.checked = localStorage.zisaGameSound === "1";
+} catch {}
+let audio;
+soundToggle.onchange = () => {
+  try {
+    localStorage.zisaGameSound = soundToggle.checked ? "1" : "0";
+  } catch {}
+  if (soundToggle.checked) playSound("card");
+};
+function playSound(kind) {
+  if (!soundToggle.checked) return;
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") audio.resume().catch(() => {});
+    const pitches =
+      kind === "deploy"
+        ? [196, 294, 392]
+        : kind === "win"
+          ? [262, 330, 392, 523]
+          : kind === "loss"
+            ? [294, 224, 174]
+            : [376, 483];
+    const start = audio.currentTime;
+    for (const [i, pitch] of pitches.entries()) {
+      const tone = audio.createOscillator(),
+        gain = audio.createGain(),
+        at = start + i * 0.075;
+      tone.type = kind === "card" ? "sine" : "triangle";
+      tone.frequency.value = pitch;
+      gain.gain.setValueAtTime(0.001, at);
+      gain.gain.exponentialRampToValueAtTime(0.042, at + 0.013);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+      tone.connect(gain);
+      gain.connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + 0.16);
+    }
+  } catch {}
+}
+function setText(node, value) {
+  if (node.textContent !== String(value)) node.textContent = value;
+}
+function notifyDeploy(text) {
+  hud.deploy.textContent = text;
+  hud.deploy.hidden = false;
+  clearTimeout(notifyDeploy.timer);
+  notifyDeploy.timer = setTimeout(() => {
+    hud.deploy.hidden = true;
+  }, 1300);
+}
+function costBadge(cost) {
+  const badge = document.createElement("span");
+  badge.className = "cost";
+  badge.textContent = cost;
+  badge.setAttribute("aria-hidden", "true");
+  return badge;
+}
+function cardName(p) {
+  const label = document.createElement("span");
+  label.className = "card-name";
+  label.textContent = p[0];
+  return label;
+}
 function cardsUI() {
-  const el = document.querySelector("#cards");
+  const el = hud.hand;
   el.replaceChildren();
   for (const i of hand) {
     const p = roster[i],
@@ -239,22 +320,89 @@ function cardsUI() {
     if (i === selected) b.classList.add("sel");
     if (cardColors.has(p[0]))
       b.style.setProperty("--card-color", cardColors.get(p[0]));
-    const name = document.createElement("span"),
-      cost = document.createElement("span");
-    name.className = "card-name";
-    name.textContent = p[0];
-    cost.className = "cost";
-    cost.textContent = p[6];
-    b.append(makeCardArt(p, i, !online), name, cost);
+    b.append(makeCardArt(p, i, !online), cardName(p), costBadge(p[6]));
     b.onclick = () => {
       selected = i;
+      playSound("card");
       cardsUI();
       el.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
     };
     el.append(b);
   }
-  document.querySelector("#nextcard").textContent =
-    "Prossima carta · " + (roster[queue[0]]?.[0] || "—");
+  const next = document.querySelector("#nextcard"),
+    p = roster[queue[0]],
+    text = document.createElement("span");
+  text.textContent = "DOPO";
+  next.replaceChildren(text);
+  next.setAttribute(
+    "aria-label",
+    p ? "Prossima carta · " + p[0] : "Nessuna carta in coda",
+  );
+  next.title = p ? p[0] : "Nessuna carta in coda";
+  if (p) next.append(makeCardArt(p, queue[0], !online));
+}
+const dropZone = document.querySelector("#deploymentZone");
+let drag;
+hud.hand.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || drag || paused || ended || !ed.hidden) return;
+  const card = e.target.closest("[data-card]");
+  if (card)
+    drag = {
+      pointer: e.pointerId,
+      card: Number(card.dataset.card),
+      x: e.clientX,
+      y: e.clientY,
+    };
+});
+document.addEventListener("pointermove", (e) => {
+  if (!drag || drag.pointer !== e.pointerId) return;
+  if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9)
+    return;
+  if (!drag.ghost) {
+    const p = roster[drag.card],
+      ghost = document.createElement("div");
+    ghost.className = "drag-card";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.append(makeCardArt(p, drag.card, !online));
+    document.body.append(ghost);
+    drag.ghost = ghost;
+    dropZone.hidden = false;
+  }
+  drag.ghost.style.transform =
+    "translate3d(" +
+    e.clientX +
+    "px," +
+    e.clientY +
+    "px,0) translate(-50%,-55%)";
+  const point = boardPoint(e.clientX, e.clientY);
+  dropZone.classList.toggle(
+    "ready",
+    !!point && inDeployment(point.x, point.y) && energy >= roster[drag.card][6],
+  );
+});
+function finishDrag(e, cancelled) {
+  if (!drag || drag.pointer !== e.pointerId) return;
+  const { card, ghost } = drag;
+  drag = undefined;
+  if (!ghost) return;
+  ghost.remove();
+  dropZone.hidden = true;
+  if (cancelled) return;
+  selected = card;
+  cardsUI();
+  const point = boardPoint(e.clientX, e.clientY);
+  if (point) play(point.x, point.y);
+}
+document.addEventListener("pointerup", (e) => finishDrag(e, false));
+document.addEventListener("pointercancel", (e) => finishDrag(e, true));
+function boardPoint(x, y) {
+  if (window.zisaPoint) return window.zisaPoint(x, y);
+  const r = c.getBoundingClientRect();
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+  return {
+    x: ((x - r.left) * WIDTH) / r.width,
+    y: ((y - r.top) * DEPTH) / r.height,
+  };
 }
 function ui() {
   cardsUI();
@@ -268,22 +416,32 @@ function inDeployment(x, y) {
 }
 function play(x, y) {
   const p = roster[selected];
-  if (
-    !inDeployment(x, y) ||
-    !p ||
-    !hand.includes(selected) ||
-    paused ||
-    ended ||
-    !ed.hidden ||
-    energy < p[6]
-  )
-    return;
+  if (!p || !hand.includes(selected) || paused || ended || !ed.hidden)
+    return false;
+  if (!inDeployment(x, y)) {
+    notifyDeploy("Schiera una carta nella tua metà");
+    return false;
+  }
+  if (energy < p[6]) {
+    notifyDeploy("Energia insufficiente");
+    return false;
+  }
+  playSound("deploy");
   if (online && !host) {
     net.emit("deploy", { card: selected, x: WIDTH - x, y: DEPTH - y });
-    return;
+    return true;
   }
   energy -= p[6];
   spawn(p, 1, x, y);
+  effects.push({
+    id: ++nextUnit,
+    x,
+    y,
+    fromX: x,
+    fromY: y,
+    kind: "deployment",
+    life: 0.5,
+  });
   if (queue.length) {
     const k = hand.indexOf(selected);
     queue.push(selected);
@@ -291,6 +449,7 @@ function play(x, y) {
     selected = hand[k];
   }
   cardsUI();
+  return true;
 }
 function load() {
   showMedia();
@@ -356,6 +515,7 @@ function add() {
 function reset() {
   if (online) return;
   matchId++;
+  hud.deploy.hidden = true;
   recorded = false;
   paused = false;
   document.querySelector("#pauseBtn").textContent = "Pausa";
@@ -388,7 +548,6 @@ function reset() {
 }
 function spawn(p, s, x, y) {
   if (s && (p[9] || (!online && media[roster.indexOf(p)]?.audio))) {
-    document.querySelector("#nextcard").textContent = p[9];
     if (
       !(!online && playVoice(roster.indexOf(p))) &&
       speechOn &&
@@ -413,11 +572,8 @@ function spawn(p, s, x, y) {
   });
 }
 c.onclick = (e) => {
-  const r = c.getBoundingClientRect();
-  play(
-    ((e.clientX - r.left) * WIDTH) / r.width,
-    ((e.clientY - r.top) * DEPTH) / r.height,
-  );
+  const point = boardPoint(e.clientX, e.clientY);
+  if (point) play(point.x, point.y);
 };
 function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -603,20 +759,28 @@ function text(t, x, y, size = 20) {
 }
 function draw() {
   const current = energy.toFixed(1),
-    meter = document.querySelector("#energybar");
-  meter.firstElementChild.style.width = energy * 10 + "%";
-  meter.setAttribute("aria-valuenow", current);
-  document.querySelector("#energyValue").textContent = current + " / 10";
-  const seconds = Math.floor(Math.max(0, remaining));
-  document.querySelector("#status").textContent =
-    Math.floor(seconds / 60) +
-    ":" +
-    String(seconds % 60).padStart(2, "0") +
-    (remaining < 60 ? " · Energia ×2" : "");
-  const result = document.querySelector("#battleResult");
-  result.hidden = !ended;
-  if (result.textContent !== ended) result.textContent = ended;
-  for (const button of document.querySelector("#cards").children)
+    elapsed = Math.floor(Math.max(0, remaining));
+  hud.meter.firstElementChild.style.width = energy * 10 + "%";
+  if (hud.meter.getAttribute("aria-valuenow") !== current)
+    hud.meter.setAttribute("aria-valuenow", current);
+  setText(hud.energy, current);
+  setText(
+    hud.status,
+    Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0"),
+  );
+  hud.boost.hidden = remaining >= 60;
+  const playerScore = towers.filter((t) => !t.s && t.hp <= 0).length;
+  const rivalScore = towers.filter((t) => t.s && t.hp <= 0).length;
+  setText(hud.player, playerScore);
+  setText(hud.rival, rivalScore);
+  hud.result.hidden = !ended;
+  if (ended) {
+    setText(hud.title, ended);
+    setText(hud.score, "Torri distrutte · " + playerScore + " – " + rivalScore);
+    hud.result.dataset.result = ended;
+    hud.rematch.hidden = online;
+  }
+  for (const button of hud.hand.children)
     button.classList.toggle(
       "unaffordable",
       energy < roster[button.dataset.card][6],
@@ -657,10 +821,12 @@ try {
 function recordResult() {
   if (!ended || recorded) return;
   recorded = true;
+  if (ended !== "PAREGGIO") playSound(ended === "VITTORIA!" ? "win" : "loss");
   let win = ended === "VITTORIA!",
     draw = ended === "PAREGGIO";
   stats[win ? "wins" : draw ? "draws" : "losses"]++;
   stats.xp += win ? 100 : draw ? 50 : 25;
+  setText(levelChip, "Livello " + (1 + Math.floor(stats.xp / 300)));
   stats.history.unshift({
     result: ended,
     mode: online ? "Online" : "Bot",
@@ -720,7 +886,15 @@ function renderCollection() {
   strip.replaceChildren();
   for (const id of deck) {
     const button = document.createElement("button");
-    button.textContent = roster[id][0];
+    button.className = "deck-card";
+    button.setAttribute("aria-label", roster[id][0]);
+    if (cardColors.has(roster[id][0]))
+      button.style.setProperty("--card-color", cardColors.get(roster[id][0]));
+    button.append(
+      makeCardArt(roster[id], id),
+      cardName(roster[id]),
+      costBadge(roster[id][6]),
+    );
     button.onclick = () =>
       grid.children[id]?.scrollIntoView({ block: "nearest" });
     strip.append(button);
@@ -733,13 +907,13 @@ function renderCollection() {
       d.style.setProperty("--card-color", cardColors.get(p[0]));
     d.append(makeCardArt(p, i));
     let title = document.createElement("strong");
-    title.textContent = p[1] + " " + p[0];
+    title.textContent = p[0];
     let r = document.createElement("p");
     r.className = "rarity";
     r.textContent = p[6] >= 5 ? "Epica" : p[6] >= 3 ? "Rara" : "Comune";
     r.style.color = p[6] >= 5 ? "#d8a5ff" : p[6] >= 3 ? "#7fcaff" : "#b8c5ce";
     let info = document.createElement("small");
-    info.textContent = "HP " + p[2] + " · ATK " + p[3] + " · ⚡ " + p[6];
+    info.textContent = "Vita " + p[2] + " · Danno " + p[3];
     let b = document.createElement("button");
     b.textContent = deck.includes(i) ? "Rimuovi" : "Aggiungi";
     b.disabled =
@@ -759,19 +933,25 @@ function renderCollection() {
       ed.hidden = false;
       pick.value = i;
       load();
+      ed.scrollIntoView({ block: "start" });
     };
-    d.append(title, r, info, b, edit);
+    d.append(costBadge(p[6]), title, r, info, b, edit);
     grid.append(d);
   });
 }
 function showPage(p) {
   if (online && p !== "battle") return;
   page = p;
+  document.body.dataset.page = p;
+  setText(levelChip, "Livello " + (1 + Math.floor(stats.xp / 300)));
   for (let k of ["home", "battle", "collection", "stats"])
     document.querySelector("#" + k + "Page").hidden = k !== p;
-  document
-    .querySelectorAll("#menu button")
-    .forEach((b) => b.classList.toggle("active", b.dataset.page === p));
+  document.querySelectorAll("#menu button").forEach((b) => {
+    const active = b.dataset.page === p;
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
   if (p === "collection") renderCollection();
   if (p === "stats") renderStats();
 }
@@ -779,6 +959,17 @@ document
   .querySelectorAll("#menu button")
   .forEach((b) => (b.onclick = () => showPage(b.dataset.page)));
 document.querySelector("#quickBattle").onclick = () => showPage("battle");
+document.querySelector("#quickOnline").onclick = () => {
+  showPage("battle");
+  hud.options.open = true;
+  document.querySelector("#createRoom").scrollIntoView({ block: "nearest" });
+};
+if (matchMedia("(max-width: 690px)").matches) hud.options.open = false;
+hud.rematch.onclick = () => reset();
+document.querySelector("#resultExit").onclick = () => {
+  if (online) document.querySelector("#leaveRoom").click();
+  showPage("home");
+};
 reset();
 ui();
 showPage("home");
@@ -791,6 +982,16 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+function setOnlineControls(inMatch, canLeave) {
+  document
+    .querySelectorAll(
+      ".battle-controls button,#difficulty,#createRoom,#joinRoom,#roomCode,#menu button:not([data-page='battle'])",
+    )
+    .forEach((control) => {
+      control.disabled = inMatch;
+    });
+  document.querySelector("#leaveRoom").disabled = !canLeave;
+}
 function initOnline() {
   if (online) return;
   if (!window.connectZisa) {
@@ -800,9 +1001,12 @@ function initOnline() {
   }
   if (net) return;
   net = window.connectZisa();
-  const status = document.querySelector("#onlineStatus");
+  const status = document.querySelector("#onlineStatus"),
+    modePill = document.querySelector("#modePill");
   net.on("room", (code) => {
     status.textContent = "Invita un amico: " + code;
+    hud.options.open = true;
+    setOnlineControls(false, true);
   });
   net.on("notice", (v) => (status.textContent = v));
   net.on("start", (v) => {
@@ -817,10 +1021,10 @@ function initOnline() {
     remoteHand = deck.slice(0, 4);
     remoteQueue = deck.slice(4);
     status.textContent = "Stanza " + v.code;
+    modePill.textContent = "ONLINE";
+    hud.options.open = !matchMedia("(max-width: 690px)").matches;
     ed.hidden = true;
-    document
-      .querySelectorAll("header button")
-      .forEach((b) => (b.disabled = true));
+    setOnlineControls(true, true);
   });
   net.on("deploy", (v) => {
     if (
@@ -838,6 +1042,15 @@ function initOnline() {
     if (enemyEnergy < p[6]) return;
     enemyEnergy -= p[6];
     spawn(p, 0, v.x, v.y);
+    effects.push({
+      id: ++nextUnit,
+      x: v.x,
+      y: v.y,
+      fromX: v.x,
+      fromY: v.y,
+      kind: "deployment",
+      life: 0.5,
+    });
     let k = remoteHand.indexOf(v.card);
     remoteQueue.push(v.card);
     remoteHand[k] = remoteQueue.shift();
@@ -880,9 +1093,8 @@ function initOnline() {
     online = false;
     host = false;
     status.textContent = "Modalità bot";
-    document
-      .querySelectorAll("header button")
-      .forEach((b) => (b.disabled = false));
+    modePill.textContent = "BOT";
+    setOnlineControls(false, false);
     roster = savedRoster();
     deck = savedDeck(roster);
     reset();

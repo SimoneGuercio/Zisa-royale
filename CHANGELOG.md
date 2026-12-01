@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5 · Presentazione di gioco
+
+- Copertina 3D con le Leggende, il palazzo e il paesaggio intorno ai Giardini, con inquadratura dedicata allo smartphone.
+- Arena con pietra, prato e acqua più definiti e torri con insegne. Punteggio e timer sopra il campo, mano, prossima carta ed energia nel vassoio sotto l’arena.
+- Schieramento con un tocco oppure trascinando una carta. Durante il trascinamento si evidenzia la metà del giocatore. La carta segnala se serve più energia.
+- Schermata di fine partita con punteggio e rivincita contro il bot. Comandi per duello e difficoltà raccolti in un pannello. Suoni di battaglia opzionali.
+- Collezione con anteprime nel mazzo, livelli nel menu e stile coerente tra battaglia, profilo ed editor.
+
 ## 1.4 · Sculture delle Leggende
 
 - Ricostruiti volti, mani, giacche, stivali e acconciature per proporzioni più naturali. I nuovi volti sono modellati in tre dimensioni con orbite, naso, labbra, mandibole ed espressioni distinte.

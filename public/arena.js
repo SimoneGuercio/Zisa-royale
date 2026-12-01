@@ -75,12 +75,80 @@ function light(target, shadows = false) {
   sun.shadow.bias = -0.00015;
   target.add(sun);
 }
+const grassColors = new Set([0x779652, 0x6a8a43, 0x719649, 0x799d52]);
+const stoneColors = new Set([
+  0xbba889, 0xcdb58e, 0xd4bf9e, 0xc8b699, 0xc6a074, 0xd6b18a, 0xd4b485,
+  0xe9c896, 0xf0cd91, 0xbaa582, 0xb8a17c,
+]);
+const textures = new Map();
+function terrainTexture(kind) {
+  if (textures.has(kind)) return textures.get(kind);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const g = canvas.getContext("2d");
+  let seed = kind === "water" ? 2069 : 841;
+  const random = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  g.fillStyle = kind === "water" ? "#a8c9c8" : "#dedbcf";
+  g.fillRect(0, 0, 128, 128);
+  if (kind === "water") {
+    for (let i = 0; i < 32; i++) {
+      const x = random() * 128,
+        y = random() * 128,
+        r = 8 + random() * 15;
+      g.strokeStyle = i % 2 ? "rgba(241,252,238,.36)" : "rgba(26,104,121,.19)";
+      g.lineWidth = 0.85 + random() * 1.5;
+      g.beginPath();
+      g.ellipse(x, y, r, 1 + random() * 3, 0, 0.1, 3.8);
+      g.stroke();
+    }
+  } else {
+    for (let i = 0; i < 950; i++) {
+      const x = random() * 128,
+        y = random() * 128,
+        l = random();
+      g.fillStyle = l > 0.5 ? "rgba(255,251,222,.2)" : "rgba(63,56,35,.12)";
+      g.fillRect(
+        x,
+        y,
+        1 + random() * 2,
+        kind === "grass" ? 2 + random() * 5 : 1 + random() * 2,
+      );
+    }
+    if (kind === "stone") {
+      for (let y = 8; y < 128; y += 24) {
+        g.fillStyle = "rgba(45,34,21,.14)";
+        g.fillRect(0, y, 128, 1);
+        for (let x = (y % 3) * 15; x < 128; x += 36) g.fillRect(x, y, 1, 24);
+      }
+    }
+  }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.anisotropy = renderer
+    ? Math.min(4, renderer.capabilities.getMaxAnisotropy())
+    : 1;
+  if (kind === "water") map.repeat.set(3.2, 1.3);
+  textures.set(kind, map);
+  return map;
+}
 function surface(color) {
   if (typeof color === "object") return color;
   if (!materials.has(color))
     materials.set(
       color,
-      new T.MeshStandardMaterial({ color, roughness: 0.79 }),
+      new T.MeshStandardMaterial({
+        color,
+        roughness: 0.79,
+        map: grassColors.has(color)
+          ? terrainTexture("grass")
+          : stoneColors.has(color)
+            ? terrainTexture("stone")
+            : null,
+      }),
     );
   return materials.get(color);
 }
@@ -121,7 +189,7 @@ function arch(parent, x, y, z, w, h, color) {
   ).castShadow = false;
 }
 function buildGarden() {
-  const turf = [0x69874b, 0x6a8b4b, 0x789550];
+  const turf = [0x6a8a43, 0x719649, 0x799d52];
   const tiles = [0xbba889, 0xcdb58e, 0xd4bf9e, 0xc8b699];
   box(1200, 12, 1500, 0x7f9a73, ground, 0, -25, 0);
   box(650, 18, 1016, 0xc2a57a, ground, 0, -11, 0);
@@ -146,7 +214,13 @@ function buildGarden() {
       }
     }
   }
+  water.map = terrainTexture("water");
+  water.color.setHex(0x219eab);
   box(650, 9, 65, 0xa7a17e, ground, 0, 0, 0);
+  for (const z of [-29, 29]) {
+    box(649, 3, 7, 0xd6b18a, ground, 0, 4.3, z);
+    box(643, 1, 3, 0xe9c896, ground, 0, 6.1, z);
+  }
   box(650, 1, 51, water, ground, 0, 5, 0);
   for (const x of [-160, 160]) {
     for (let step = -5; step <= 5; step++) {
@@ -221,6 +295,62 @@ function buildGarden() {
         jewel(6, 0x3e5448, ground, inboard, 47, z);
       }
     }
+  for (const side of [-1, 1]) {
+    for (const z of [-438, -321, -203, 203, 321, 438]) {
+      const x = side * 292;
+      box(14, 32, 14, 0xb8a17c, ground, x, 15, z);
+      box(19, 5, 19, 0xe9c896, ground, x, 31, z);
+      for (const dx of [-5, 5]) box(4, 5, 4, 0xf0cd91, ground, x + dx, 35, z);
+    }
+    for (const z of [-446, -358, -268, -175, 175, 268, 358, 446]) {
+      for (let i = 0; i < 5; i++) {
+        const color = [0xe8c06b, 0xdd9584, 0xc1b877][i % 3];
+        jewel(
+          2.4,
+          color,
+          ground,
+          side * (227 + Math.sin(z + i * 2.7) * 11),
+          6,
+          z + i * 7,
+        );
+      }
+    }
+  }
+  for (const s of [-1, 1]) {
+    const z = s * 403;
+    const rose = mesh(
+      new T.CircleGeometry(27, 24),
+      s < 0 ? 0xa86652 : 0x46808b,
+      ground,
+      0,
+      0.13,
+      z,
+    );
+    rose.rotation.x = -Math.PI / 2;
+    const trim = mesh(
+      new T.RingGeometry(22.8, 25.1, 24),
+      0xe5c694,
+      ground,
+      0,
+      0.18,
+      z,
+    );
+    trim.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const stone = box(
+        7,
+        0.4,
+        7,
+        0xf0cd91,
+        ground,
+        Math.cos(a) * 13,
+        0.3,
+        z + Math.sin(a) * 13,
+      );
+      stone.rotation.y = a + Math.PI / 4;
+    }
+  }
   const front = -490;
   box(278, 97, 46, 0xc6a074, ground, 0, 47, front - 23);
   for (const x of [-132, 132])
@@ -238,6 +368,10 @@ function buildGarden() {
     }
   for (let x = -129; x < 140; x += 16)
     box(8, 7, 8, 0xe9c896, ground, x, 101, front);
+  for (const x of [-125, -63, 63, 125]) {
+    tube(2.9, 3.65, 33, 0xe9c896, ground, x, 17, front + 12);
+    box(10, 3, 7, 0xe9c896, ground, x, 32, front + 11);
+  }
 }
 function batchGarden() {
   ground.updateMatrixWorld(true);
@@ -273,13 +407,27 @@ function fitCamera() {
 }
 function buildTower(o) {
   const rig = new T.Group(),
-    team = o.s ? 0x287a9f : 0xbb5a44;
+    team = o.s ? 0x226f9a : 0xad483d;
   const stone = 0xd6b18a,
     cap = 0xf0cd91,
     width = o.king ? 67 : 47,
     height = o.king ? 59 : 44;
   box(width + 13, 5, width + 13, 0xb8a17c, rig, 0, 2, 0);
   box(width, height, width, stone, rig, 0, height / 2 + 4, 0);
+  for (const dx of [-1, 1])
+    for (const dz of [-1, 1]) {
+      box(
+        5,
+        height,
+        5,
+        0xf0cd91,
+        rig,
+        dx * (width / 2 - 2),
+        height / 2 + 4,
+        dz * (width / 2 - 2),
+      );
+    }
+  box(width + 4, 3, width + 4, 0xe9c896, rig, 0, 11, 0);
   box(width + 7, 5, width + 7, cap, rig, 0, height + 5, 0);
   box(width + 2, 9, width + 2, team, rig, 0, height + 11, 0);
   for (const x of [-1, 1])
@@ -296,7 +444,12 @@ function buildTower(o) {
       );
     }
   arch(rig, 0, 7, width / 2 + 0.5, o.king ? 23 : 15, 26, 0x695343);
-  box(12, 15, 2, team, rig, 0, height - 8, width / 2 + 2);
+  box(14, 19, 1.4, team, rig, 0, height - 8, width / 2 + 2);
+  box(14, 2, 2, 0xf0cd91, rig, 0, height + 2, width / 2 + 2);
+  for (const s of [-1, 1]) {
+    const flag = box(2, 17, 12, team, rig, s * (width / 2 + 1), height - 6, 0);
+    flag.rotation.z = s * 0.04;
+  }
   jewel(3, 0xf5dfaa, rig, 0, height - 6, width / 2 + 4);
   if (o.king) {
     const crown = tube(13, 9, 7, team, rig, 0, height + 18, 0, 8);
@@ -463,6 +616,7 @@ const fxColors = {
   drain: 0xfb7bc8,
   rage: 0xffd46f,
   tower: 0xffe6a3,
+  deployment: 0x8feaff,
 };
 function showEffects() {
   const alive = new Set();
@@ -494,6 +648,7 @@ function showEffects() {
       15 + Math.sin(Math.PI * p) * 30,
       e.fromY - CENTER + (e.y - e.fromY) * p,
     );
+    visual.shot.visible = e.kind !== "deployment";
     visual.shot.scale.setScalar(e.kind === "tower" ? 4 : 6);
   }
   for (const [id, v] of particles)
@@ -521,6 +676,7 @@ function initWater() {
     }
 }
 function updateWater(now) {
+  if (water.map) water.map.offset.set((now * 0.026) % 1, (now * 0.012) % 1);
   for (const { z, i, m } of fountains) {
     const phase = (now * 0.78 + i * 0.25) % 1;
     m.position.set(
@@ -788,17 +944,30 @@ if (renderer) {
   initWater();
   const view = renderer.domElement;
   view.setAttribute("aria-label", "Arena 3D dei Giardini della Zisa");
-  view.addEventListener("click", (e) => {
+  window.zisaPoint = (x, y) => {
     const r = view.getBoundingClientRect();
+    if (
+      x < r.left ||
+      x > r.right ||
+      y < r.top ||
+      y > r.bottom ||
+      !r.width ||
+      !r.height
+    )
+      return null;
     hitTest.setFromCamera(
       new T.Vector2(
-        ((e.clientX - r.left) / r.width) * 2 - 1,
-        1 - ((e.clientY - r.top) / r.height) * 2,
+        ((x - r.left) * 2) / r.width - 1,
+        1 - ((y - r.top) * 2) / r.height,
       ),
       camera,
     );
-    if (hitTest.ray.intersectPlane(plane, world))
-      play(world.x + WIDTH / 2, world.z + CENTER);
+    if (!hitTest.ray.intersectPlane(plane, world)) return null;
+    return { x: world.x + WIDTH / 2, y: world.z + CENTER };
+  };
+  view.addEventListener("click", (e) => {
+    const point = window.zisaPoint(e.clientX, e.clientY);
+    if (point) play(point.x, point.y);
   });
   frame.after(view);
   frame.hidden = true;
@@ -838,18 +1007,127 @@ if (renderer) {
   };
   buildCardArt();
 }
+function coverBackdrop(parent) {
+  const globe = new T.SphereGeometry(1950, 38, 27);
+  const vert = globe.getAttribute("position"),
+    colors = [];
+  const horizon = new T.Color(0xe4c18b),
+    upper = new T.Color(0x5d9bb4),
+    white = new T.Color(0xffedbe);
+  const sun = new T.Vector3(-0.2, 0.22, -0.95).normalize(),
+    dir = new T.Vector3();
+  for (let i = 0; i < vert.count; i++) {
+    dir.fromBufferAttribute(vert, i).normalize();
+    const color = horizon
+      .clone()
+      .lerp(upper, T.MathUtils.smoothstep(dir.y, 0.0, 0.57));
+    color.lerp(white, Math.max(0, dir.dot(sun)) ** 30 * 0.71);
+    color.toArray(colors, colors.length);
+  }
+  globe.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  parent.add(
+    new T.Mesh(
+      globe,
+      new T.MeshBasicMaterial({
+        side: T.BackSide,
+        vertexColors: true,
+        fog: false,
+      }),
+    ),
+  );
+  for (const [color, z, height, phase] of [
+    [0x8d9e89, -1210, 132, 0.3],
+    [0x718476, -970, 95, 2.4],
+    [0x64745b, -770, 62, 1.3],
+  ]) {
+    const outline = new T.Shape();
+    outline.moveTo(-1620, -90);
+    for (let i = 0; i <= 60; i++) {
+      const x = -1620 + i * 54;
+      const ridge =
+        0.6 +
+        0.27 * Math.sin(i * 0.27 + phase) +
+        0.19 * Math.sin(i * 0.65) +
+        0.06 * Math.sin(i * 1.52);
+      outline.lineTo(x, height * ridge + 28);
+    }
+    outline.lineTo(1620, -90);
+    outline.closePath();
+    const ridge = new T.Mesh(
+      new T.ShapeGeometry(outline),
+      new T.MeshBasicMaterial({ color, side: T.DoubleSide }),
+    );
+    ridge.position.z = z;
+    parent.add(ridge);
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = -470 + i * 23,
+      z = -646 + Math.sin(i * 3) * 38;
+    const h = 14 + (i % 7) * 3,
+      w = 12 + (i % 5) * 2;
+    const house = box(
+      w,
+      h,
+      17,
+      [0xa48568, 0xb99773, 0xc0a384][i % 3],
+      parent,
+      x,
+      h / 2 - 4,
+      z,
+    );
+    house.castShadow = false;
+    house.receiveShadow = false;
+    const roof = box(w + 2, 2, 18, 0x80695d, parent, x, h - 3, z);
+    roof.castShadow = false;
+    roof.receiveShadow = false;
+  }
+}
 function makeCover() {
-  const coverCam = new T.PerspectiveCamera(36, 1.9, 1, 3000);
-  coverCam.position.set(460, 340, 435);
-  coverCam.lookAt(0, 15, -175);
-  renderer.setSize(840, 442, false);
+  const coverCam = new T.PerspectiveCamera(42, 1.8, 1, 3000);
+  const mobileCam = new T.PerspectiveCamera(39, 0.72, 1, 3000);
+  coverCam.position.set(312, 182, 436);
+  coverCam.lookAt(-4, 39, -320);
+  mobileCam.position.set(322, 158, 425);
+  mobileCam.lookAt(207, 53, 70);
+  const coverModels = new T.Group();
+  scene.add(coverModels);
+  coverBackdrop(coverModels);
+  for (const { name, x, z, size, angle, pose } of [
+    { name: "Geraci", x: 239, z: 162, size: 2.08, angle: 0.27, pose: "idle" },
+    {
+      name: "Ferotti",
+      x: 274,
+      z: 93,
+      size: 1.75,
+      angle: 0.14,
+      pose: "special",
+    },
+  ]) {
+    const hero = buildLegend(name);
+    hero.position.set(x, 0, z);
+    hero.scale.setScalar(size);
+    poseLegend(hero, pose, 0, 0.35);
+    hero.rotation.y += angle;
+    coverModels.add(hero);
+  }
+  scene.fog = new T.FogExp2(0xc0b48d, 0.00039);
+  renderer.setSize(1008, 560, false);
   renderer.render(scene, coverCam);
   const cover = new Image();
-  cover.src = renderer.domElement.toDataURL("image/webp", 0.88);
+  cover.width = 1008;
+  cover.height = 560;
+  cover.src = renderer.domElement.toDataURL("image/webp", 0.9);
   cover.alt = "";
-  cover.width = 840;
-  cover.height = 442;
-  return cover;
+  renderer.setSize(504, 700, false);
+  renderer.render(scene, mobileCam);
+  const compact = document.createElement("source");
+  compact.media = "(max-width: 690px)";
+  compact.srcset = renderer.domElement.toDataURL("image/webp", 0.9);
+  const picture = document.createElement("picture");
+  picture.append(compact, cover);
+  coverModels.removeFromParent();
+  scene.fog = null;
+  return picture;
 }
 function buildCardArt() {
   const cam = new T.PerspectiveCamera(34, 1, 1, 320);
