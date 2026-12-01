@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: zisa-royale
+    runtime: node
+    plan: free
+    branch: release/v1.0
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
