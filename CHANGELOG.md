@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7 · Camera di battaglia
+
+- Pulsante **Ravvicina** per vedere i personaggi da più vicino in arena. La camera segue gradualmente il punto in cui si concentrano le unità. **Vista intera** riporta alla panoramica delle due corsie.
+- La zona di schieramento viene proiettata sulla camera effettiva. Durante il trascinamento la camera resta ferma.
+- La scelta della camera viene salvata nel browser. Con la preferenza di movimento ridotto la vista ravvicinata usa un punto di vista fisso.
+
 ## 1.6 · Leggende in primo piano
 
 - Volti con palpebre animate e acconciature scolpite. Occhi, stoffa, pelle, cuoio e metallo reagiscono alla luce in modo distinto usando un singolo materiale per ogni gruppo di parti.

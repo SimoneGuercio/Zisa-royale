@@ -391,19 +391,95 @@ function batchGarden() {
     if (geometry) mesh(geometry, material, ground, 0, 0, 0);
   }
 }
-function fitCamera() {
+const cameraButton = document.querySelector("#arenaCamera");
+const cameraText = document.querySelector("#arenaCameraText");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let closeCamera = false;
+try {
+  closeCamera = localStorage.getItem("zisaArenaCamera") === "close";
+} catch {}
+let cameraMix = Number(closeCamera),
+  cameraX = 0,
+  cameraZ = 8;
+const positioning = new T.Vector3();
+const deployCorners = [
+  [-WIDTH / 2, BANK],
+  [WIDTH / 2, BANK],
+  [WIDTH / 2, CENTER - END],
+  [-WIDTH / 2, CENTER - END],
+];
+
+function cameraLabel() {
+  cameraButton.setAttribute("aria-pressed", String(closeCamera));
+  cameraText.textContent = closeCamera ? "Vista intera" : "Ravvicina";
+}
+
+function fightFocus() {
+  const active = units.filter((unit) => unit.hp > 0);
+  if (!active.length || reducedMotion.matches) return { x: 0, z: 62 };
+  let x = 0,
+    z = 0,
+    sum = 0;
+  for (const unit of active) {
+    // Prefer units near the bridges and units already fighting.
+    const weight =
+      1 +
+      (unit.attack ? 1.55 : 0) +
+      (1 - Math.min(1, Math.abs(unit.y - CENTER) / CENTER));
+    x += (unit.x - WIDTH / 2) * weight;
+    z += (unit.y - CENTER) * weight;
+    sum += weight;
+  }
+  return {
+    x: T.MathUtils.clamp((x / sum) * 0.6, -109, 109),
+    z: T.MathUtils.clamp(z / sum + 31, -190, 216),
+  };
+}
+
+function fitCamera(dt) {
   const w = Math.max(1, board.clientWidth),
     h = Math.max(1, board.clientHeight);
-  if (w === fitCamera.w && h === fitCamera.h) return;
-  fitCamera.w = w;
-  fitCamera.h = h;
+  const resized = w !== fitCamera.w || h !== fitCamera.h;
+  if (resized) {
+    fitCamera.w = w;
+    fitCamera.h = h;
+    camera.aspect = w / h;
+    renderer.setSize(w, h, false);
+  }
+  // Keep the map projection still while a card is held over the arena.
+  if (!drag?.ghost) {
+    cameraMix = T.MathUtils.lerp(
+      cameraMix,
+      Number(closeCamera),
+      reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 10),
+    );
+    const focus = closeCamera ? fightFocus() : { x: 0, z: 8 };
+    const follow = reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 2.45);
+    cameraX = T.MathUtils.lerp(cameraX, focus.x, follow);
+    cameraZ = T.MathUtils.lerp(cameraZ, focus.z, follow);
+  }
   const scale = Math.max(1, (0.652 / w) * h);
-  camera.aspect = w / h;
-  camera.position.set(0, 1000 * scale, 810 * scale);
-  camera.lookAt(0, 0, 8);
+  camera.fov = T.MathUtils.lerp(37, 31.7, cameraMix);
+  camera.position.set(
+    cameraX,
+    T.MathUtils.lerp(1000, 749, cameraMix) * scale,
+    cameraZ + T.MathUtils.lerp(802, 731, cameraMix) * scale,
+  );
+  camera.lookAt(cameraX, 0, cameraZ);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  renderer.setSize(w, h, false);
+  if (!dropZone.hidden) {
+    const points = deployCorners.map(([x, z]) => {
+      positioning.set(x, 0, z).project(camera);
+      return (
+        ((positioning.x + 1) * 50).toFixed(2) +
+        "% " +
+        ((1 - positioning.y) * 50).toFixed(2) +
+        "%"
+      );
+    });
+    dropZone.style.clipPath = "polygon(" + points.join(", ") + ")";
+  }
 }
 function buildTower(o) {
   const rig = new T.Group(),
@@ -973,13 +1049,22 @@ if (renderer) {
   frame.after(view);
   frame.hidden = true;
   board.dataset.renderer = "webgl";
+  cameraButton.hidden = false;
+  cameraLabel();
+  cameraButton.onclick = () => {
+    closeCamera = !closeCamera;
+    cameraLabel();
+    try {
+      localStorage.setItem("zisaArenaCamera", closeCamera ? "close" : "wide");
+    } catch {}
+  };
   document.querySelector("#homeScene").append(makeCover());
   let previous = performance.now();
   window.draw3D = () => {
-    fitCamera();
     const now = performance.now(),
       dt = Math.min(0.05, (now - previous) / 1000);
     previous = now;
+    fitCamera(dt);
     const alive = new Set();
     for (const o of [...towers, ...units]) {
       alive.add(o.id);

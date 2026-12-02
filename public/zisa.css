@@ -1030,3 +1030,37 @@ small {
   overflow: hidden;
   background: #253e53;
 }
+
+#arenaCamera {
+  position: absolute;
+  right: 7px;
+  bottom: 8px;
+  min-height: 36px;
+  padding: 5px 9px;
+  color: #ffebc5;
+  background: #14283aed;
+  border-color: #dfc1889f;
+  box-shadow: 0 2px 6px #09151b94;
+  font-size: 0.75rem;
+  z-index: 1;
+}
+#arenaCamera[aria-pressed="true"] {
+  color: #14283a;
+  background: #f5d490;
+}
+#arenaCamera span:first-child {
+  font-size: 0.96rem;
+}
+#board[data-renderer="webgl"] #deploymentZone {
+  inset: 0;
+  border: 0;
+  background: #f8cb6942;
+}
+#board[data-renderer="webgl"] #deploymentZone.ready {
+  background: #62cffa49;
+}
+@media (pointer: coarse) {
+  #arenaCamera {
+    min-height: 44px;
+  }
+}
